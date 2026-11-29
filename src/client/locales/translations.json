@@ -475,6 +475,10 @@
     "lt": "P2P pokalbis",
     "en": "P2P Chat"
   },
+  "chatUnread": {
+    "lt": "Neperskaitytos žinutės: {count}",
+    "en": "Unread messages: {count}"
+  },
   "chatSubtitle": {
     "lt": "Tiesiogiai per WebRTC · Nieko nesaugoma serveryje",
     "en": "Direct via WebRTC · Never stored on server"

@@ -20,9 +20,14 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { SITE_TITLE, videoPageTitle } from "../../shared/site";
-import type { ClearVideoMeta, EncryptedVideoRecord, VideoRecord } from "../../shared/types";
+import type {
+  ChatMessage,
+  ClearVideoMeta,
+  EncryptedVideoRecord,
+  VideoRecord,
+} from "../../shared/types";
 import { parseClearMeta } from "../../shared/video-validation";
 import { P2PChat } from "../components/P2PChat";
 import { ReportDialog } from "../components/ReportDialog";
@@ -35,6 +40,7 @@ import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
 import { useI18n } from "../i18n/context";
 import { withParams } from "../i18n/translate";
+import { countUnreadMessages, formatUnreadBadge } from "../lib/chat-unread";
 import {
   type EncryptionContext,
   decryptMetadata,
@@ -117,6 +123,40 @@ function useDocumentTitle(videoTitle: string | undefined): void {
   }, [videoTitle]);
 }
 
+/** Counts peer messages that arrived while the chat panel was closed. */
+function useUnreadChatCount(session: VideoSwarmSession | null, isChatOpen: boolean): number {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [lastSeenId, setLastSeenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!session) {
+      setMessages([]);
+      return;
+    }
+    return session.subscribeChat(setMessages);
+  }, [session]);
+
+  const newestId = messages.at(-1)?.id ?? null;
+  useEffect(() => {
+    if (isChatOpen) setLastSeenId(newestId);
+  }, [isChatOpen, newestId]);
+
+  return isChatOpen ? 0 : countUnreadMessages(messages, lastSeenId);
+}
+
+/** Matches the Tailwind `lg` breakpoint, where the chat sits beside the video. */
+const SIDE_BY_SIDE_LAYOUT_QUERY = "(min-width: 64rem)";
+
+/** On narrow screens the chat opens below the video, so the page scrolls down to it. */
+function useScrollToOpenedChat(isChatOpen: boolean): RefObject<HTMLDivElement | null> {
+  const chatRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isChatOpen || window.matchMedia(SIDE_BY_SIDE_LAYOUT_QUERY).matches) return;
+    chatRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [isChatOpen]);
+  return chatRef;
+}
+
 export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   const { t, language } = useI18n();
   const localSeedInputRef = useRef<HTMLInputElement>(null);
@@ -148,6 +188,8 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   const [pieceHashes, setPieceHashes] = useState<Uint8Array | null>(null);
   const [metadataInvalid, setMetadataInvalid] = useState(false);
   const relayOnly = useRelayOnlySetting();
+  const unreadChatCount = useUnreadChatCount(session, isChatOpen);
+  const chatRef = useScrollToOpenedChat(isChatOpen);
   useDocumentTitle(meta?.title);
 
   // 1. Load metadata from Bun server + local seed info from IndexedDB
@@ -447,7 +489,25 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
             variant={isChatOpen ? "secondary" : "outline"}
             aria-pressed={isChatOpen}
             onClick={() => setIsChatOpen((open) => !open)}
-            icon={<MessageSquare className="size-3.5" />}
+            className="relative"
+            aria-label={
+              unreadChatCount > 0
+                ? `${t.chatTitle}, ${withParams(t.chatUnread, { count: unreadChatCount })}`
+                : t.chatTitle
+            }
+            icon={
+              <>
+                <MessageSquare className="size-3.5" />
+                {unreadChatCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold leading-none text-primary-foreground"
+                  >
+                    {formatUnreadBadge(unreadChatCount)}
+                  </span>
+                )}
+              </>
+            }
             label={t.chatTitle}
           />
 
@@ -804,7 +864,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         </div>
 
         {isChatOpen && (
-          <div className="lg:col-span-4">
+          <div ref={chatRef} className="scroll-mt-20 lg:col-span-4">
             <P2PChat
               session={session}
               connectedPeers={telemetry?.connectedPeers ?? 0}

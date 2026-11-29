@@ -40,7 +40,7 @@ export function P2PChat({ session, connectedPeers, isEncrypted }: P2PChatProps) 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [nickname, setNickname] = useState(getInitialNick);
   const [draft, setDraft] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!session) {
@@ -52,11 +52,13 @@ export function P2PChat({ session, connectedPeers, isEncrypted }: P2PChatProps) 
     });
   }, [session]);
 
+  // Scrolls only the message list: scrollIntoView would also move the page on mobile.
+  const newestMessageId = messages.at(-1)?.id;
   useEffect(() => {
-    if (messages.length > 0) {
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [messages.length]);
+    const list = messageListRef.current;
+    if (!newestMessageId || !list) return;
+    list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+  }, [newestMessageId]);
 
   const handleNickChange = (val: string) => {
     setNickname(val);
@@ -107,7 +109,7 @@ export function P2PChat({ session, connectedPeers, isEncrypted }: P2PChatProps) 
       </div>
 
       {/* Message stream */}
-      <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
+      <div ref={messageListRef} className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-4 text-center text-xs text-muted-foreground">
             <p>{connectedPeers === 0 ? t.chatNoPeers : t.chatEmpty}</p>
@@ -143,7 +145,6 @@ export function P2PChat({ session, connectedPeers, isEncrypted }: P2PChatProps) 
             </div>
           ))
         )}
-        <div ref={endRef} />
       </div>
 
       {/* Composer */}
