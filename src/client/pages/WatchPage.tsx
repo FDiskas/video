@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  Cast,
   Check,
   Copy,
   Download,
@@ -22,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { SITE_TITLE, videoPageTitle } from "../../shared/site";
 import type { ClearVideoMeta, EncryptedVideoRecord, VideoRecord } from "../../shared/types";
 import { parseClearMeta } from "../../shared/video-validation";
 import { P2PChat } from "../components/P2PChat";
@@ -47,7 +47,6 @@ import { computeFileFingerprint } from "../lib/fingerprint";
 import { getIceConfig, isRelayOnlyPreferred, setRelayOnlyPreferred } from "../lib/network-privacy";
 import { type SwarmTelemetry, VideoSwarmSession, swarmManager } from "../lib/p2p-engine";
 import { fetchPieceHashes } from "../lib/piece-hashes";
-import { useRemotePlayback } from "../lib/remote-playback";
 import { forgetSeed } from "../lib/seed-resume";
 import { type SavedSeedRecord, getSeedRecord } from "../lib/seed-store";
 import { isServiceWorkerSupported } from "../lib/sw-bridge";
@@ -107,6 +106,17 @@ function useRelayOnlySetting(): {
   return { available, enabled, toggle };
 }
 
+/** Shows the video title in the browser tab while the page is open. */
+function useDocumentTitle(videoTitle: string | undefined): void {
+  useEffect(() => {
+    if (!videoTitle) return;
+    document.title = videoPageTitle(videoTitle);
+    return () => {
+      document.title = SITE_TITLE;
+    };
+  }, [videoTitle]);
+}
+
 export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   const { t, language } = useI18n();
   const localSeedInputRef = useRef<HTMLInputElement>(null);
@@ -138,10 +148,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   const [pieceHashes, setPieceHashes] = useState<Uint8Array | null>(null);
   const [metadataInvalid, setMetadataInvalid] = useState(false);
   const relayOnly = useRelayOnlySetting();
-  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
-  const remotePlayback = useRemotePlayback(videoElement);
-  const [castUnavailable, setCastUnavailable] = useState(false);
-  const isCasting = remotePlayback.state === "connected";
+  useDocumentTitle(meta?.title);
 
   // 1. Load metadata from Bun server + local seed info from IndexedDB
   useEffect(() => {
@@ -337,10 +344,6 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     }
   };
 
-  const handleCast = async () => {
-    setCastUnavailable(!(await remotePlayback.openPicker()));
-  };
-
   const handleDelete = async () => {
     if (!savedSeed?.ownerToken) return;
     if (!window.confirm(t.confirmDelete)) return;
@@ -448,16 +451,6 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
             label={t.chatTitle}
           />
 
-          {videoElement && (
-            <ToolbarAction
-              variant={isCasting ? "secondary" : "outline"}
-              aria-pressed={isCasting}
-              onClick={() => void handleCast()}
-              icon={<Cast className={isCasting ? "size-3.5 text-primary" : "size-3.5"} />}
-              label={isCasting ? t.castingToTv : t.castToTv}
-            />
-          )}
-
           <ToolbarAction
             variant="outline"
             onClick={() => void handleCopy("share")}
@@ -519,27 +512,13 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
           {/* Video stage */}
           <div className="relative overflow-hidden rounded-2xl border border-border bg-black shadow-2xl">
             {streamUrl ? (
-              <StreamVideo key={streamUrl} src={streamUrl} onElementChange={setVideoElement} />
+              <StreamVideo key={streamUrl} src={streamUrl} />
             ) : (
               <div className="flex aspect-video w-full items-center justify-center text-sm text-muted-foreground">
                 {t.streamInitializing}
               </div>
             )}
           </div>
-
-          {isCasting ? (
-            <p className="flex items-start gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3.5 py-2.5 text-xs text-foreground">
-              <Cast className="mt-px size-3.5 shrink-0 text-primary" />
-              {t.castKeepTabOpen}
-            </p>
-          ) : (
-            castUnavailable && (
-              <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
-                <Cast className="mt-px size-3.5 shrink-0" />
-                {t.castUnavailable}
-              </p>
-            )
-          )}
 
           <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-secondary/20 px-3.5 py-2.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <p className="flex items-start gap-1.5">
@@ -660,7 +639,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
                 )}
               </div>
 
-              <h1 className="font-display text-2xl font-bold text-foreground break-words">
+              <h1 className="font-display text-2xl font-bold text-foreground wrap-break-word">
                 {meta?.title}
               </h1>
 

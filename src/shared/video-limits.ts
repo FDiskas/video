@@ -20,6 +20,8 @@ export const MAX_SPRITE_FRAMES = 32;
 export const MAX_SPRITE_GRID_SIDE = 8;
 export const MAX_SPRITE_FRAME_SIDE = 1024;
 
+export const MAX_POSTER_DATA_URL_LENGTH = 400 * KIB;
+
 export const MAX_MEDIA_SIDE = 16_384;
 export const MAX_DURATION_SECONDS = 7 * 24 * 60 * 60;
 

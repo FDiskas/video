@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { validateCreateVideoPayload } from "../src/server/video-payload";
-import { SPRITE_DATA_URL_PREFIX } from "../src/shared/types";
-import { SPRITE, encryptedUpload, pieceHashesFor, publicUpload } from "./fixtures";
+import { POSTER_DATA_URL_PREFIX, SPRITE_DATA_URL_PREFIX } from "../src/shared/types";
+import { MAX_POSTER_DATA_URL_LENGTH } from "../src/shared/video-limits";
+import {
+  JPEG_DATA_URL,
+  SPRITE,
+  WEBP_DATA_URL,
+  encryptedUpload,
+  pieceHashesFor,
+  publicUpload,
+} from "./fixtures";
 
 function isValid(body: unknown): boolean {
   return validateCreateVideoPayload(body).ok;
@@ -97,6 +105,35 @@ describe("validateCreateVideoPayload: sprite", () => {
 
   test("rejects a huge sprite frame", () => {
     expect(isValid(publicUpload({ sprite: { ...SPRITE, frameWidth: 100_000 } }))).toBe(false);
+  });
+});
+
+describe("validateCreateVideoPayload: poster", () => {
+  test("accepts a JPEG poster", () => {
+    expect(isValid(publicUpload({ poster: JPEG_DATA_URL }))).toBe(true);
+  });
+
+  test("keeps the poster for storage", () => {
+    const result = validateCreateVideoPayload(publicUpload({ poster: JPEG_DATA_URL }));
+    expect(result.ok && result.payload.poster).toBe(JPEG_DATA_URL);
+  });
+
+  test("accepts an upload without a poster", () => {
+    expect(isValid(publicUpload({ poster: null }))).toBe(true);
+  });
+
+  test("rejects a WebP image as poster", () => {
+    expect(isValid(publicUpload({ poster: WEBP_DATA_URL }))).toBe(false);
+  });
+
+  test("rejects a JPEG data URL whose bytes are not JPEG", () => {
+    const html = `${POSTER_DATA_URL_PREFIX}${Buffer.from("<script>alert(1)</script>").toString("base64")}`;
+    expect(isValid(publicUpload({ poster: html }))).toBe(false);
+  });
+
+  test("rejects a poster over the size limit", () => {
+    const padding = "A".repeat(MAX_POSTER_DATA_URL_LENGTH - JPEG_DATA_URL.length + 4);
+    expect(isValid(publicUpload({ poster: `${JPEG_DATA_URL}${padding}` }))).toBe(false);
   });
 });
 

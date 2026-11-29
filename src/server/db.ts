@@ -10,7 +10,7 @@ import type {
   VideoRecord,
   VideoVisibility,
 } from "../shared/types";
-import { spriteImageUrl } from "./sprite-files";
+import { previewImageUrl } from "./preview-image-files";
 import type { NewVideo } from "./video-payload";
 
 interface DbVideoRow {
@@ -98,7 +98,7 @@ function parseSprite(videoId: string, spriteJson: string | null): SpriteMeta | n
   if (!spriteJson) return null;
   try {
     const layout = JSON.parse(spriteJson) as SpriteLayout;
-    return { ...layout, imageUrl: spriteImageUrl(videoId) };
+    return { ...layout, imageUrl: previewImageUrl(videoId, "sprite") };
   } catch {
     return null;
   }

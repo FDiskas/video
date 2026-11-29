@@ -14,6 +14,7 @@ import {
 } from "../shared/video-limits";
 import {
   isFiniteInRange,
+  isJpegDataUrl,
   isWebpDataUrl,
   sanitizeLine,
   sanitizeText,
@@ -72,6 +73,11 @@ function validateSprite(value: unknown): string | null {
   return validateSpriteLayout(sprite);
 }
 
+function validatePoster(value: unknown): string | null {
+  if (value === null || value === undefined || isJpegDataUrl(value)) return null;
+  return "Poster must be a JPEG data URL up to 400 KB";
+}
+
 function validateClearFields(fields: Fields): string | null {
   const { title, description, fileName, mimeType, duration, width, height } = fields;
   if (typeof title !== "string" || sanitizeLine(title, MAX_TITLE_LENGTH).length === 0) {
@@ -89,7 +95,7 @@ function validateClearFields(fields: Fields): string | null {
   }
   if (width !== undefined && !isIntegerInRange(width, 0, MAX_MEDIA_SIDE)) return "Invalid width";
   if (height !== undefined && !isIntegerInRange(height, 0, MAX_MEDIA_SIDE)) return "Invalid height";
-  return validateSprite(fields.sprite);
+  return validateSprite(fields.sprite) ?? validatePoster(fields.poster);
 }
 
 function toClearVideo(fields: Fields): Partial<NewVideo> {
@@ -108,6 +114,7 @@ function toClearVideo(fields: Fields): Partial<NewVideo> {
     width: (fields.width as number | undefined) ?? 0,
     height: (fields.height as number | undefined) ?? 0,
     sprite: (fields.sprite as SpriteMeta | null | undefined) ?? null,
+    poster: (fields.poster as string | null | undefined) ?? null,
   };
 }
 

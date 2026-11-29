@@ -435,22 +435,6 @@
     "lt": "Išvalyti OPFS talpyklą",
     "en": "Clear OPFS cache"
   },
-  "castToTv": {
-    "lt": "Rodyti per TV",
-    "en": "Cast to TV"
-  },
-  "castingToTv": {
-    "lt": "Rodoma per TV",
-    "en": "Casting to TV"
-  },
-  "castUnavailable": {
-    "lt": "Ši naršyklė negali tiesiogiai nusiųsti video į televizorių. Naudok naršyklės meniu „Transliuoti…“ (Cast) → „Transliuoti skirtuką“ arba ekrano dubliavimą (AirPlay, Miracast). Laikyk šį skirtuką atidarytą.",
-    "en": "This browser cannot send the video to a TV directly. Use the browser menu “Cast…” → “Cast tab”, or screen mirroring (AirPlay, Miracast). Keep this tab open."
-  },
-  "castKeepTabOpen": {
-    "lt": "Video rodomas televizoriuje. Laikyk šį skirtuką atidarytą: video dalys ateina iš kitų dalyvių per šį skirtuką.",
-    "en": "The video plays on your TV. Keep this tab open: the pieces come from peers through this tab."
-  },
   "streamInitializing": {
     "lt": "Jungiamasi prie P2P srauto...",
     "en": "Initializing P2P stream..."

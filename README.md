@@ -111,8 +111,9 @@ All settings are environment variables. See [.env.example](.env.example).
 | `HOST`                | `0.0.0.0`             | Interface to listen on                                                      |
 | `PORT`                | `3000`                | HTTP port                                                                   |
 | `DB_PATH`             | `./data/video.sqlite` | SQLite file for metadata                                                    |
-| `SPRITES_DIR`         | `<DB dir>/sprites`    | Folder for thumbnail sprite files                                           |
-| `SPRITES_QUOTA_BYTES` | `2147483648`          | Size limit of the sprite folder; uploads get `507` above it                 |
+| `SPRITES_DIR`         | `<DB dir>/sprites`    | Folder for preview images (thumbnail sprites and link preview posters)      |
+| `SPRITES_QUOTA_BYTES` | `2147483648`          | Size limit of the preview image folder; uploads get `507` above it          |
+| `PUBLIC_URL`          | `https://video.coders.lt` | Public origin for absolute URLs in link previews (`og:url`, `og:image`) |
 | `NODE_ENV`            | production            | Set to `development` for HMR (`bun dev` does it). Anything else is production |
 | `TRUST_PROXY_HOPS`    | `1`                   | Reverse proxies in front of the server. `0` when exposed directly           |
 | `ALLOWED_ORIGINS`     | —                     | Extra origins allowed to open `/ws` (the own origin is always allowed)      |
@@ -136,6 +137,7 @@ Public STUN servers (Google, Cloudflare) are always included. Without TURN, some
 - **Tracker.** Only public room stats reach the gallery. Rooms exist only for known videos. Encrypted rooms need a token derived from the key. Peer ids cannot be taken over. Messages are schema-checked and rate-limited; connections and rooms are limited per client. Seeders count once per client address (IPv6 per /64).
 - **Lifetime.** A video is deleted after 30 days with no seeder, or 90 days without a sign of life from its owner (the owner's browser pings `/api/videos/:id/owner-ping` automatically).
 - **Privacy page.** `/privacy` holds the GDPR notice and the rules of use. Set `OPERATOR_NAME` and `OPERATOR_EMAIL`.
+- **Link previews.** In production, `/v/:id` gets the title, description and poster of a public or unlisted video in its `og:` / `twitter:` tags. Encrypted and unknown videos get the plain page. Unlisted and encrypted pages send `X-Robots-Tag: noindex`.
 
 ### Moderation
 
@@ -187,6 +189,7 @@ docker run -d -p 3000:3000 -v video-data:/app/data \
 | `DELETE` | `/api/videos/:id`              | Delete a video. Needs the `X-Owner-Token` header                 |
 | `GET`    | `/api/videos/:id/piece-hashes` | SHA-256 per piece (binary, 32 bytes each)                        |
 | `GET`    | `/api/videos/:id/sprite.webp`  | Thumbnail sprite                                                 |
+| `GET`    | `/api/videos/:id/poster.jpg`   | Poster frame for link previews (1280×720 JPEG)                   |
 | `POST`   | `/api/videos/:id/owner-ping`   | Owner sign of life. Needs the `X-Owner-Token` header             |
 | `POST`   | `/api/videos/:id/report`       | Report a video (`reason`, optional `details`, `contact`)         |
 | `GET`    | `/api/ice-config`              | STUN/TURN servers for `RTCPeerConnection`                        |

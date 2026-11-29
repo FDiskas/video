@@ -13,10 +13,15 @@ import type { ServerConfig } from "./config";
 import type { VideoDatabase } from "./db";
 import { binaryResponse, errorResponse, jsonResponse } from "./http";
 import { buildIceConfig } from "./ice-config";
+import {
+  PREVIEW_IMAGE_FORMATS,
+  type PreviewImageFiles,
+  type PreviewImageKind,
+  PreviewImageQuotaExceededError,
+} from "./preview-image-files";
 import { SlidingWindowRateLimiter } from "./rate-limit";
-import { type SpriteFiles, SpriteQuotaExceededError } from "./sprite-files";
 import type { SwarmTracker } from "./tracker";
-import { validateCreateVideoPayload } from "./video-payload";
+import { type NewVideo, validateCreateVideoPayload } from "./video-payload";
 
 const HOUR_MS = 60 * 60 * 1000;
 const GALLERY_SIZE = 120;
@@ -34,7 +39,7 @@ export interface ApiDeps {
   config: ServerConfig;
   db: VideoDatabase;
   tracker: SwarmTracker;
-  sprites: SpriteFiles;
+  previewImages: PreviewImageFiles;
   /** Returns the client address group of a request (see `clientIpKey`). */
   clientKeyOf: (req: Request) => string;
 }
@@ -70,7 +75,7 @@ function tooManyRequests(): Response {
   return errorResponse(429, "Too many requests. Please try again later.");
 }
 
-export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: ApiDeps) {
+export function createApiRoutes({ config, db, tracker, previewImages, clientKeyOf }: ApiDeps) {
   const uploadsPerClient = new SlidingWindowRateLimiter(30, HOUR_MS);
   const uploadsGlobal = new SlidingWindowRateLimiter(500, HOUR_MS);
   const iceRequests = new SlidingWindowRateLimiter(120, HOUR_MS / 6);
@@ -91,6 +96,13 @@ export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: A
     return Boolean(config.adminToken && token && secretsMatch(token, config.adminToken));
   }
 
+  /** Encrypted videos keep their images inside the encrypted metadata, never as files. */
+  async function savePreviewImages(videoId: string, video: NewVideo): Promise<void> {
+    if (video.visibility === "encrypted") return;
+    if (video.sprite) await previewImages.save(videoId, "sprite", video.sprite.imageUrl);
+    if (video.poster) await previewImages.save(videoId, "poster", video.poster);
+  }
+
   async function createVideo(req: Request): Promise<Response> {
     const clientKey = clientKeyOf(req);
     if (!uploadsPerClient.allow(clientKey) || !uploadsGlobal.allow("global")) {
@@ -103,11 +115,9 @@ export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: A
     const id = randomBytes(8).toString("base64url");
     const { payload } = validation;
     try {
-      if (payload.visibility !== "encrypted" && payload.sprite) {
-        await sprites.save(id, payload.sprite.imageUrl);
-      }
+      await savePreviewImages(id, payload);
     } catch (err) {
-      if (err instanceof SpriteQuotaExceededError) return errorResponse(507, err.message);
+      if (err instanceof PreviewImageQuotaExceededError) return errorResponse(507, err.message);
       throw err;
     }
     const created = withLiveStats(db.createVideo(id, payload));
@@ -148,9 +158,9 @@ export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: A
     return finishDeletion(req.params.id, access.visibility);
   }
 
-  /** Cleans up after a video row is gone: sprite file, swarm room, gallery clients. */
+  /** Cleans up after a video row is gone: preview images, swarm room, gallery clients. */
   async function finishDeletion(videoId: string, visibility: VideoVisibility): Promise<Response> {
-    await sprites.remove(videoId);
+    await previewImages.remove(videoId);
     tracker.broadcastVideoDeleted(videoId, visibility);
     return jsonResponse({ ok: true });
   }
@@ -191,6 +201,18 @@ export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: A
     return finishDeletion(req.params.id, access.visibility);
   }
 
+  function previewImageRoute(kind: PreviewImageKind) {
+    return {
+      GET: async (req: IdRequest) => {
+        const file = previewImages.file(req.params.id, kind);
+        if (!file || !(await file.exists())) return errorResponse(404, "Not found");
+        return binaryResponse(file, PREVIEW_IMAGE_FORMATS[kind].contentType, {
+          "Cache-Control": IMMUTABLE_CACHE,
+        });
+      },
+    };
+  }
+
   const routes = {
     "/api/site-info": {
       GET: () => {
@@ -228,13 +250,8 @@ export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: A
       DELETE: deleteOwnVideo,
     },
 
-    "/api/videos/:id/sprite.webp": {
-      GET: async (req: IdRequest) => {
-        const file = sprites.file(req.params.id);
-        if (!file || !(await file.exists())) return errorResponse(404, "Not found");
-        return binaryResponse(file, "image/webp", { "Cache-Control": IMMUTABLE_CACHE });
-      },
-    },
+    "/api/videos/:id/sprite.webp": previewImageRoute("sprite"),
+    "/api/videos/:id/poster.jpg": previewImageRoute("poster"),
 
     "/api/videos/:id/piece-hashes": {
       GET: (req: IdRequest) => {

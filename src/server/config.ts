@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 const DEFAULT_PORT = 3000;
 const DEFAULT_HOST = "0.0.0.0";
 const DEFAULT_DB_PATH = "./data/video.sqlite";
+const DEFAULT_PUBLIC_URL = "https://video.coders.lt";
 const DEFAULT_SPRITES_QUOTA_BYTES = 2 * 1024 * 1024 * 1024;
 /** Dokploy / Traefik add one proxy hop in front of the container. */
 const DEFAULT_TRUST_PROXY_HOPS = 1;
@@ -33,6 +34,9 @@ export interface ServerConfig {
   port: number;
   host: string;
   dbPath: string;
+  /** Origin for absolute links in link previews, without a trailing slash. */
+  publicUrl: string;
+  /** Folder for the preview images (sprite sheets and posters). */
   spritesDir: string;
   spritesQuotaBytes: number;
   isDev: boolean;
@@ -97,6 +101,7 @@ export function loadServerConfig(env: Env = process.env): ServerConfig {
     port: readNumber(env, "PORT", DEFAULT_PORT),
     host: readString(env, "HOST") ?? DEFAULT_HOST,
     dbPath,
+    publicUrl: (readString(env, "PUBLIC_URL") ?? DEFAULT_PUBLIC_URL).replace(/\/+$/, ""),
     spritesDir: readString(env, "SPRITES_DIR") ?? join(dirname(dbPath), "sprites"),
     spritesQuotaBytes: readNumber(env, "SPRITES_QUOTA_BYTES", DEFAULT_SPRITES_QUOTA_BYTES),
     isDev: env.NODE_ENV === "development",

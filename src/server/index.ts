@@ -10,10 +10,12 @@ import { createFontRoutes } from "./fonts";
 import { BASE_SECURITY_HEADERS, documentHeaders, errorResponse, textResponse } from "./http";
 import { warnAboutStaticTurnCredentials } from "./ice-config";
 import { formatServerListenLines } from "./network";
+import { PreviewImageFiles } from "./preview-image-files";
 import { ConnectionCounter } from "./rate-limit";
-import { SpriteFiles } from "./sprite-files";
+import { createSiteIconRoutes } from "./site-icons";
 import { SwarmTracker, type WsConnectionData, createConnectionData } from "./tracker";
 import { VideoExpiry } from "./video-expiry";
+import { createWatchPageHandler } from "./watch-page";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const SEEDER_RECORD_INTERVAL_MS = 5 * 60 * 1000;
@@ -29,8 +31,8 @@ const SPA_PATHS = ["/", "/v/*", "/privacy"] as const;
 const config = loadServerConfig();
 const db = new VideoDatabase(config.dbPath);
 const tracker = new SwarmTracker({ lookupVideo: (videoId) => db.getAccess(videoId) });
-const sprites = new SpriteFiles(config.spritesDir, config.spritesQuotaBytes);
-const expiry = new VideoExpiry({ db, tracker, sprites });
+const previewImages = new PreviewImageFiles(config.spritesDir, config.spritesQuotaBytes);
+const expiry = new VideoExpiry({ db, tracker, previewImages });
 const wsConnections = new ConnectionCounter(MAX_WS_CONNECTIONS_PER_CLIENT);
 warnAboutStaticTurnCredentials(config.turn);
 
@@ -53,7 +55,7 @@ function isAllowedOrigin(req: Request): boolean {
   }
 }
 
-const api = createApiRoutes({ config, db, tracker, sprites, clientKeyOf });
+const api = createApiRoutes({ config, db, tracker, previewImages, clientKeyOf });
 
 async function sweepExpiredVideos(): Promise<void> {
   try {
@@ -90,14 +92,27 @@ async function buildServiceWorker(): Promise<string> {
 
 let cachedSwCode = await buildServiceWorker();
 
-/** Production serves a bundle built here, so every page gets the CSP and security headers. */
+/**
+ * Production serves a bundle built here, so every page gets the CSP and security headers,
+ * and `/v/:id` gets the link preview of its video. Dev serves Bun's HTML import (no preview).
+ */
 async function buildPageRoutes() {
   if (config.isDev) {
     return Object.fromEntries(SPA_PATHS.map((path) => [path, indexHtml]));
   }
   const bundle = await buildClientBundle(resolve(import.meta.dir, "../client/index.html"));
   const serveIndex = () => new Response(bundle.indexHtml, { headers: documentHeaders() });
-  return { ...bundle.assets, ...Object.fromEntries(SPA_PATHS.map((path) => [path, serveIndex])) };
+  const serveWatchPage = createWatchPageHandler({
+    indexHtml: new TextDecoder().decode(bundle.indexHtml),
+    db,
+    previewImages,
+    publicUrl: config.publicUrl,
+  });
+  return {
+    ...bundle.assets,
+    ...Object.fromEntries(SPA_PATHS.map((path) => [path, serveIndex])),
+    "/v/:id": serveWatchPage,
+  };
 }
 
 const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
@@ -121,6 +136,7 @@ const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
     },
 
     ...(await createFontRoutes()),
+    ...(await createSiteIconRoutes()),
     ...api.routes,
   },
 

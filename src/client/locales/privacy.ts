@@ -54,7 +54,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         id: "data",
         title: "3. Kokius duomenis tvarkome",
         items: [
-          "Video aprašas viešiems ir „tik su nuoroda“ video: pavadinimas, aprašymas, failo vardas ir tipas, trukmė, raiška, dydis, gabalų išdėstymas, failo kontrolinis kodas, kiekvieno gabalo SHA-256 kodas ir animuota miniatiūra.",
+          "Video aprašas viešiems ir „tik su nuoroda“ video: pavadinimas, aprašymas, failo vardas ir tipas, trukmė, raiška, dydis, gabalų išdėstymas, failo kontrolinis kodas, kiekvieno gabalo SHA-256 kodas, animuota miniatiūra ir vienas viršelio kadras nuorodų peržiūrai.",
           "Šifruotiems video serveris saugo tik užšifruotą aprašą, druską (salt), IV, šifruotų gabalų kontrolinius kodus ir kambario prieigos rakto maišos (hash) reikšmę. Pavadinimo, miniatiūros ir turinio serveris nemato.",
           "Savininko žetono SHA-256 maiša (pats žetonas lieka tik jūsų naršyklėje) ir laiko žymos: kada video sukurtas, kada paskutinį kartą kas nors jį dalino, kada paskutinį kartą buvo aktyvus savininkas.",
           "IP adresas. Serveris jį naudoja ryšiui palaikyti, užklausų dažnio ribojimui, prisijungimų skaičiaus ribojimui ir unikalių dalintojų skaičiavimui. IP adresas laikomas tik serverio atmintyje (ne ilgiau kaip 1 val. dažnio ribojimui, kitaip – kol esate prisijungę) ir nėra rašomas į duomenų bazę. Prieglobos ir atvirkštinio tarpinio serverio (reverse proxy) techniniuose žurnaluose IP adresas gali būti saugomas trumpą laiką saugumo tikslais.",
@@ -196,7 +196,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         id: "data",
         title: "3. What data we process",
         items: [
-          "Video description for public and unlisted videos: title, description, file name and type, duration, resolution, size, piece layout, file fingerprint, a SHA-256 checksum of every piece, and an animated thumbnail.",
+          "Video description for public and unlisted videos: title, description, file name and type, duration, resolution, size, piece layout, file fingerprint, a SHA-256 checksum of every piece, an animated thumbnail, and one poster frame for link previews.",
           "For encrypted videos the server stores only the encrypted description, the salt, the IV, the checksums of the encrypted pieces and a hash of the room access token. The server cannot see the title, the thumbnail or the content.",
           "A SHA-256 hash of the owner token (the token itself stays in your browser) and timestamps: when the video was created, when somebody last seeded it, and when its owner was last active.",
           "IP address. The server uses it to keep connections, to limit request rates and connections, and to count distinct seeders. The IP address is kept only in server memory (at most 1 hour for rate limits, otherwise while you are connected) and is never written to the database. Technical logs of the hosting provider and the reverse proxy can keep the IP address for a short time for security.",

@@ -44,7 +44,7 @@ import { isStrongEnoughPassword } from "../lib/password-policy";
 import { computePieceHashes } from "../lib/piece-hashes";
 import { startNewSeed } from "../lib/seed-resume";
 import { getDroppedFileHandle, pickVideoFile } from "../lib/seed-store";
-import { type AnalyzedVideo, analyzeVideoAndBuildSprite } from "../lib/sprite";
+import { type AnalyzedVideo, analyzeVideoAndBuildSprite, buildPosterDataUrl } from "../lib/sprite";
 import { formatBytes, formatDuration } from "../lib/utils";
 import { SpritePreview } from "./SpritePreview";
 import { Button } from "./ui/button";
@@ -252,7 +252,8 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
           roomVerifier: await sha256Hex(await deriveRoomToken(encryption.key, salt)),
         };
       } else {
-        payload = { visibility, ...layout, ...clearMeta };
+        const poster = analyzed?.sprite ? await buildPosterDataUrl(file, posterIndex) : null;
+        payload = { visibility, ...layout, ...clearMeta, poster };
       }
 
       const res = await fetch("/api/videos", {
@@ -341,7 +342,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                 >
                   {t.copyShareLink}
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
                     id="share-url-input"
                     value={published.shareUrl}
@@ -373,7 +374,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                     <KeyRound className="size-3.5" />
                     {t.copyOneClickLink}
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
                       id="oneclick-url-input"
                       value={published.oneClickUrl}
@@ -406,7 +407,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
               )}
             </div>
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 {t.backToGallery}
               </Button>
@@ -516,7 +517,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
             {!analyzing && analyzed?.sprite && analyzed.sprite.frameCount > 1 && (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-muted-foreground">{t.fieldPosterFrame}</p>
-                <div className="grid grid-cols-8 gap-1.5">
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                   {Array.from({ length: analyzed.sprite.frameCount }).map((_, idx) => (
                     <button
                       key={idx}
@@ -542,7 +543,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
             {/* 3 Visibility Modes */}
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">{t.fieldVisibility}</p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid gap-2 sm:grid-cols-3">
                 {(
                   [
                     {
@@ -608,7 +609,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                   <Lock className="size-3.5" />
                   {t.fieldPassword}
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Input
                     id="upload-password"
                     type={showPassword ? "text" : "password"}
@@ -619,7 +620,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                     }}
                     placeholder={t.fieldPasswordPlaceholder}
                     autoComplete="new-password"
-                    className="font-mono"
+                    className="w-auto min-w-48 flex-1 font-mono"
                   />
                   <Button
                     type="button"
@@ -665,7 +666,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
               </p>
             )}
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <Button variant="ghost" size="sm" onClick={resetState} disabled={publishing}>
                 {t.btnRemoveSeed}
               </Button>

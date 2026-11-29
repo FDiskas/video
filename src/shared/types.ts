@@ -1,6 +1,7 @@
 export type VideoVisibility = "public" | "unlisted" | "encrypted";
 
 export const SPRITE_DATA_URL_PREFIX = "data:image/webp;base64,";
+export const POSTER_DATA_URL_PREFIX = "data:image/jpeg;base64,";
 
 /** The server deletes a video after this many days with no seeder. */
 export const VIDEO_TTL_DAYS = 30;
@@ -92,6 +93,8 @@ export interface CreateVideoPayload {
   width?: number;
   height?: number;
   sprite?: SpriteMeta | null;
+  /** JPEG data URL of the chosen poster frame, shown in link previews. */
+  poster?: string | null;
   // For encrypted
   salt?: string;
   encryptedMeta?: string;

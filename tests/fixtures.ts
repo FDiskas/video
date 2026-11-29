@@ -4,6 +4,7 @@ import { SwarmTracker, type WsConnectionData, createConnectionData } from "../sr
 import type { NewVideo } from "../src/server/video-payload";
 import {
   type CreateVideoPayload,
+  POSTER_DATA_URL_PREFIX,
   SPRITE_DATA_URL_PREFIX,
   type ServerWsMessage,
   type SpriteMeta,
@@ -12,6 +13,9 @@ import { PIECE_HASH_BYTES } from "../src/shared/video-limits";
 
 /** A data URL whose bytes start with a real RIFF/WEBP header. */
 export const WEBP_DATA_URL = `${SPRITE_DATA_URL_PREFIX}${Buffer.from("RIFF$\u0000\u0000\u0000WEBPVP8 ", "latin1").toString("base64")}`;
+
+/** A data URL whose bytes start with a real JPEG start marker (SOI + APP0). */
+export const JPEG_DATA_URL = `${POSTER_DATA_URL_PREFIX}${Buffer.from("\xFF\xD8\xFF\xE0\u0000\u0010JFIF\u0000\u0001", "latin1").toString("base64")}`;
 
 export const SPRITE: SpriteMeta = {
   imageUrl: WEBP_DATA_URL,

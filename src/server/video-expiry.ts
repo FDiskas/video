@@ -1,6 +1,6 @@
 import { OWNER_TTL_DAYS, REPORT_TTL_DAYS, VIDEO_TTL_DAYS } from "../shared/types";
 import type { VideoDatabase } from "./db";
-import type { SpriteFiles } from "./sprite-files";
+import type { PreviewImageFiles } from "./preview-image-files";
 import type { SwarmTracker } from "./tracker";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -11,7 +11,7 @@ const TOMBSTONE_TTL_MS = 365 * DAY_MS;
 interface VideoExpiryDeps {
   db: VideoDatabase;
   tracker: SwarmTracker;
-  sprites: SpriteFiles;
+  previewImages: PreviewImageFiles;
 }
 
 export interface VideoLifetimes {
@@ -26,7 +26,7 @@ const DEFAULT_LIFETIMES: VideoLifetimes = {
   ownerTtlMs: OWNER_TTL_DAYS * DAY_MS,
 };
 
-/** Deletes videos that nobody seeds or whose owner left, together with their sprite files. */
+/** Deletes videos that nobody seeds or whose owner left, together with their preview images. */
 export class VideoExpiry {
   constructor(
     private readonly deps: VideoExpiryDeps,
@@ -41,7 +41,7 @@ export class VideoExpiry {
 
   /** Returns the ids of the videos it deleted. */
   async sweep(now = Date.now()): Promise<string[]> {
-    const { db, tracker, sprites } = this.deps;
+    const { db, tracker, previewImages } = this.deps;
     this.recordSeeders(now);
 
     const expired = db.expireVideos({
@@ -51,7 +51,7 @@ export class VideoExpiry {
     });
     for (const { id, visibility } of expired) tracker.broadcastVideoDeleted(id, visibility);
 
-    await sprites.removeOrphans(db.listVideoIds());
+    await previewImages.removeOrphans(db.listVideoIds());
     db.pruneTombstones(now - TOMBSTONE_TTL_MS);
     db.pruneReports(now - REPORT_TTL_DAYS * DAY_MS);
     return expired.map(({ id }) => id);

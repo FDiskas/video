@@ -3,7 +3,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VideoDatabase } from "../src/server/db";
-import { SpriteFiles, SpriteQuotaExceededError, spriteImageUrl } from "../src/server/sprite-files";
+import {
+  PreviewImageFiles,
+  PreviewImageQuotaExceededError,
+  previewImageUrl,
+} from "../src/server/preview-image-files";
 import type { SwarmTracker } from "../src/server/tracker";
 import { VideoExpiry } from "../src/server/video-expiry";
 import {
@@ -12,7 +16,14 @@ import {
   VIDEO_TTL_DAYS,
   compareBySeedersThenNewest,
 } from "../src/shared/types";
-import { SPRITE, createMockSocket, createTracker, publicVideo, sendJson } from "./fixtures";
+import {
+  JPEG_DATA_URL,
+  SPRITE,
+  createMockSocket,
+  createTracker,
+  publicVideo,
+  sendJson,
+} from "./fixtures";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TTL_MS = VIDEO_TTL_DAYS * DAY_MS;
@@ -100,7 +111,7 @@ describe("VideoDatabase sprite and piece hashes", () => {
     const db = new VideoDatabase(":memory:");
     db.createVideo("v1", publicVideo(SPRITE));
     const video = db.getById("v1") as PublicOrUnlistedVideo;
-    expect(video.sprite).toEqual({ ...SPRITE, imageUrl: spriteImageUrl("v1") });
+    expect(video.sprite).toEqual({ ...SPRITE, imageUrl: previewImageUrl("v1", "sprite") });
     db.close();
   });
 
@@ -116,7 +127,7 @@ describe("VideoExpiry sweep", () => {
   let dir: string;
   let db: VideoDatabase;
   let tracker: SwarmTracker;
-  let sprites: SpriteFiles;
+  let previewImages: PreviewImageFiles;
   let expiry: VideoExpiry;
 
   beforeEach(async () => {
@@ -126,12 +137,13 @@ describe("VideoExpiry sweep", () => {
       idle: { visibility: "public", roomVerifierHash: null },
       seeded: { visibility: "public", roomVerifierHash: null },
     });
-    sprites = new SpriteFiles(dir);
-    expiry = new VideoExpiry({ db, tracker, sprites });
+    previewImages = new PreviewImageFiles(dir);
+    expiry = new VideoExpiry({ db, tracker, previewImages });
 
     for (const videoId of ["idle", "seeded"]) {
       db.createVideo(videoId, publicVideo(SPRITE));
-      await sprites.save(videoId, SPRITE.imageUrl);
+      await previewImages.save(videoId, "sprite", SPRITE.imageUrl);
+      await previewImages.save(videoId, "poster", JPEG_DATA_URL);
     }
     db.markSeeded(["idle", "seeded"], NOW - TTL_MS - 1);
     joinAsSeeder(tracker, "seeded");
@@ -155,9 +167,19 @@ describe("VideoExpiry sweep", () => {
     expect(existsSync(join(dir, "idle.webp"))).toBe(false);
   });
 
+  test("deletes the poster file of an expired video", async () => {
+    await expiry.sweep(NOW);
+    expect(existsSync(join(dir, "idle.jpg"))).toBe(false);
+  });
+
   test("keeps the sprite file of a seeded video", async () => {
     await expiry.sweep(NOW);
     expect(existsSync(join(dir, "seeded.webp"))).toBe(true);
+  });
+
+  test("keeps the poster file of a seeded video", async () => {
+    await expiry.sweep(NOW);
+    expect(existsSync(join(dir, "seeded.jpg"))).toBe(true);
   });
 
   test("deletes sprite files with no video row", async () => {
@@ -165,9 +187,21 @@ describe("VideoExpiry sweep", () => {
     await expiry.sweep(NOW);
     expect(existsSync(join(dir, "orphan.webp"))).toBe(false);
   });
+
+  test("deletes poster files with no video row", async () => {
+    writeFileSync(join(dir, "orphan.jpg"), "x");
+    await expiry.sweep(NOW);
+    expect(existsSync(join(dir, "orphan.jpg"))).toBe(false);
+  });
+
+  test("keeps files that are not preview images", async () => {
+    writeFileSync(join(dir, "notes.txt"), "x");
+    await expiry.sweep(NOW);
+    expect(existsSync(join(dir, "notes.txt"))).toBe(true);
+  });
 });
 
-describe("SpriteFiles", () => {
+describe("PreviewImageFiles", () => {
   let dir: string;
 
   beforeEach(() => {
@@ -176,21 +210,36 @@ describe("SpriteFiles", () => {
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  test("refuses an id that could leave the sprite folder", () => {
-    expect(new SpriteFiles(dir).file("../video.sqlite")).toBeNull();
+  test("refuses an id that could leave the image folder", () => {
+    expect(new PreviewImageFiles(dir).file("../video.sqlite", "sprite")).toBeNull();
   });
 
-  test("refuses a sprite that would pass the storage quota", async () => {
-    const sprites = new SpriteFiles(dir, 4);
-    await expect(sprites.save("v1", SPRITE.imageUrl)).rejects.toBeInstanceOf(
-      SpriteQuotaExceededError,
+  test("refuses an image that would pass the storage quota", async () => {
+    const previewImages = new PreviewImageFiles(dir, 4);
+    await expect(previewImages.save("v1", "sprite", SPRITE.imageUrl)).rejects.toBeInstanceOf(
+      PreviewImageQuotaExceededError,
     );
   });
 
-  test("counts the bytes of saved sprites", async () => {
-    const sprites = new SpriteFiles(dir);
-    await sprites.save("v1", SPRITE.imageUrl);
-    expect(sprites.totalBytes).toBe(16);
+  test("counts the bytes of sprites and posters together", async () => {
+    const previewImages = new PreviewImageFiles(dir);
+    await previewImages.save("v1", "sprite", SPRITE.imageUrl);
+    await previewImages.save("v1", "poster", JPEG_DATA_URL);
+    expect(previewImages.totalBytes).toBe(28);
+  });
+
+  test("frees the quota of both images when a video is removed", async () => {
+    const previewImages = new PreviewImageFiles(dir);
+    await previewImages.save("v1", "sprite", SPRITE.imageUrl);
+    await previewImages.save("v1", "poster", JPEG_DATA_URL);
+    await previewImages.remove("v1");
+    expect(previewImages.totalBytes).toBe(0);
+  });
+
+  test("stores the poster as a JPEG file", async () => {
+    const previewImages = new PreviewImageFiles(dir);
+    await previewImages.save("v1", "poster", JPEG_DATA_URL);
+    expect(existsSync(join(dir, "v1.jpg"))).toBe(true);
   });
 });
 

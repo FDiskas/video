@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 const MAX_CONSECUTIVE_RETRIES = 5;
 const RETRY_STEP_MS = 2000;
@@ -13,25 +13,11 @@ interface ResumePoint {
  * The player reloads the source and continues at the same time, with a growing delay,
  * instead of staying in the error state until the user reloads the page.
  */
-export function StreamVideo({
-  src,
-  onElementChange,
-}: {
-  src: string;
-  onElementChange?: (video: HTMLVideoElement | null) => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+export function StreamVideo({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const retries = useRef(0);
   const resumePoint = useRef<ResumePoint | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const attachVideo = useCallback(
-    (video: HTMLVideoElement | null) => {
-      videoRef.current = video;
-      onElementChange?.(video);
-    },
-    [onElementChange],
-  );
 
   useEffect(() => {
     return () => {
@@ -62,10 +48,11 @@ export function StreamVideo({
 
   return (
     <video
-      ref={attachVideo}
+      ref={videoRef}
       src={src}
       controls
       playsInline
+      disableRemotePlayback
       preload="metadata"
       onError={handleError}
       onLoadedMetadata={handleLoadedMetadata}

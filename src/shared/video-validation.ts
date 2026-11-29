@@ -1,10 +1,16 @@
 import { toSafeMimeType } from "./media";
-import { type ClearVideoMeta, SPRITE_DATA_URL_PREFIX, type SpriteMeta } from "./types";
+import {
+  type ClearVideoMeta,
+  POSTER_DATA_URL_PREFIX,
+  SPRITE_DATA_URL_PREFIX,
+  type SpriteMeta,
+} from "./types";
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_DURATION_SECONDS,
   MAX_FILE_NAME_LENGTH,
   MAX_MEDIA_SIDE,
+  MAX_POSTER_DATA_URL_LENGTH,
   MAX_SPRITE_DATA_URL_LENGTH,
   MAX_SPRITE_FRAMES,
   MAX_SPRITE_FRAME_SIDE,
@@ -14,8 +20,9 @@ import {
 } from "./video-limits";
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
-/** Enough base64 characters to decode the 12-byte RIFF/WEBP header. */
-const WEBP_HEADER_BASE64_LENGTH = 16;
+/** Enough base64 characters to decode 12 bytes: the RIFF/WEBP header and the JPEG start marker. */
+const HEADER_BASE64_LENGTH = 16;
+const JPEG_START_MARKER = "\xFF\xD8\xFF";
 // Strips C0 controls (except tab and newline), DEL, and bidi override characters.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are the target
 const UNSAFE_TEXT_CHARACTERS = /[\u0000-\u0008\u000B-\u001F\u007F‪-‮⁦-⁩]/g;
@@ -30,16 +37,26 @@ export function sanitizeLine(value: string, maxLength: number): string {
   return sanitizeText(value.replace(/[\t\n]/g, " "), maxLength);
 }
 
+/** Returns the first decoded bytes of a base64 data URL, or null when the value is not one. */
+function decodeDataUrlHeader(value: unknown, prefix: string, maxLength: number): string | null {
+  if (typeof value !== "string" || value.length > maxLength || !value.startsWith(prefix)) {
+    return null;
+  }
+  const base64 = value.slice(prefix.length);
+  if (base64.length < HEADER_BASE64_LENGTH || !BASE64_PATTERN.test(base64)) return null;
+  return atob(base64.slice(0, HEADER_BASE64_LENGTH));
+}
+
 /** True for a base64 WebP data URL whose bytes really start with the RIFF/WEBP signature. */
 export function isWebpDataUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > MAX_SPRITE_DATA_URL_LENGTH) return false;
-  if (!value.startsWith(SPRITE_DATA_URL_PREFIX)) return false;
+  const header = decodeDataUrlHeader(value, SPRITE_DATA_URL_PREFIX, MAX_SPRITE_DATA_URL_LENGTH);
+  return Boolean(header?.startsWith("RIFF") && header.slice(8, 12) === "WEBP");
+}
 
-  const base64 = value.slice(SPRITE_DATA_URL_PREFIX.length);
-  if (base64.length < WEBP_HEADER_BASE64_LENGTH || !BASE64_PATTERN.test(base64)) return false;
-
-  const header = atob(base64.slice(0, WEBP_HEADER_BASE64_LENGTH));
-  return header.startsWith("RIFF") && header.slice(8, 12) === "WEBP";
+/** True for a base64 JPEG data URL whose bytes really start with the JPEG start marker. */
+export function isJpegDataUrl(value: unknown): value is string {
+  const header = decodeDataUrlHeader(value, POSTER_DATA_URL_PREFIX, MAX_POSTER_DATA_URL_LENGTH);
+  return header?.startsWith(JPEG_START_MARKER) ?? false;
 }
 
 /** Returns an error message, or null when the sprite layout is valid. */
