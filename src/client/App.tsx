@@ -80,6 +80,14 @@ function VideoAppInner() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  const handleVideoDeleted = useCallback(
+    (deletedId: string) => {
+      setVideos((prev) => prev.filter((v) => v.id !== deletedId));
+      if (deletedId === activeVideoId) navigate("/");
+    },
+    [activeVideoId, navigate],
+  );
+
   // Fetch public gallery + subscribe to live WebSocket stats/events
   useEffect(() => {
     let cancelled = false;
@@ -157,7 +165,7 @@ function VideoAppInner() {
           <WatchPage
             videoId={activeVideoId}
             onBack={() => navigate("/")}
-            onDeleted={(deletedId) => setVideos((prev) => prev.filter((v) => v.id !== deletedId))}
+            onDeleted={handleVideoDeleted}
           />
         ) : (
           <GalleryPage
@@ -183,7 +191,7 @@ function VideoAppInner() {
         open={mySeedsOpen}
         onOpenChange={setMySeedsOpen}
         onNavigateVideo={(videoId) => navigate(`/v/${encodeURIComponent(videoId)}`)}
-        onDeletedVideo={(deletedId) => setVideos((prev) => prev.filter((v) => v.id !== deletedId))}
+        onDeletedVideo={handleVideoDeleted}
       />
     </div>
   );

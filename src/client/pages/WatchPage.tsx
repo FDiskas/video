@@ -13,6 +13,7 @@ import {
   HardDrive,
   KeyRound,
   Lock,
+  MessageSquare,
   Radio,
   Trash2,
   Users,
@@ -85,6 +86,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     null,
   );
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   // 1. Load metadata from Bun server + local seed info from IndexedDB
   useEffect(() => {
@@ -278,7 +280,6 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     });
     await forgetSeed(videoId);
     onDeleted(videoId);
-    onBack();
   };
 
   if (loading) {
@@ -368,6 +369,16 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         </Button>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant={isChatOpen ? "secondary" : "outline"}
+            size="sm"
+            aria-pressed={isChatOpen}
+            onClick={() => setIsChatOpen((open) => !open)}
+          >
+            <MessageSquare className="size-3.5" />
+            {t.chatTitle}
+          </Button>
+
           <Button variant="outline" size="sm" onClick={() => void handleCopy("share")}>
             {copiedField === "share" ? (
               <Check className="size-3.5 text-emerald-500" />
@@ -403,8 +414,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Main Player + Telemetry column */}
-        <div className="space-y-4 lg:col-span-8">
+        <div className={`space-y-4 ${isChatOpen ? "lg:col-span-8" : "lg:col-span-12"}`}>
           {!isServiceWorkerSupported() && (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-300">
               {t.swUnsupported}
@@ -678,14 +688,15 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
           )}
         </div>
 
-        {/* Side Column: Live P2P Chat */}
-        <div className="lg:col-span-4">
-          <P2PChat
-            session={session}
-            connectedPeers={telemetry?.connectedPeers ?? 0}
-            isEncrypted={record.visibility === "encrypted"}
-          />
-        </div>
+        {isChatOpen && (
+          <div className="lg:col-span-4">
+            <P2PChat
+              session={session}
+              connectedPeers={telemetry?.connectedPeers ?? 0}
+              isEncrypted={record.visibility === "encrypted"}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
