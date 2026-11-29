@@ -1,0 +1,430 @@
+{
+  "appName": {
+    "lt": "Srautas",
+    "en": "Srautas"
+  },
+  "appTagline": {
+    "lt": "P2P video dalinimasis be serverių ir registracijos",
+    "en": "Serverless P2P video sharing without accounts"
+  },
+  "navGallery": {
+    "lt": "Galerija",
+    "en": "Gallery"
+  },
+  "navUpload": {
+    "lt": "Įkelti video",
+    "en": "Share Video"
+  },
+  "navMySeeds": {
+    "lt": "Mano seedai",
+    "en": "My Seeds"
+  },
+  "heroBadge": {
+    "lt": "100% P2P · Jokių failų serveryje · Be registracijos",
+    "en": "100% P2P · Zero server storage · No sign-up"
+  },
+  "heroTitle": {
+    "lt": "Dalinkis milžiniškais video tiesiogiai tarp naršyklių",
+    "en": "Stream massive video files directly browser-to-browser"
+  },
+  "heroSubtitle": {
+    "lt": "WebRTC „swarm“ perdavimas, momentinis prasukimas per OPFS ir zero-knowledge AES-256-GCM šifravimas slaptažodžiu. Tavo failai niekada nepalieka įrenginio be tiesioginio žiūrovo.",
+    "en": "WebRTC swarm streaming, instant seeking backed by OPFS, and zero-knowledge AES-256-GCM password encryption. Your files never touch a server."
+  },
+  "heroCtaUpload": {
+    "lt": "Pasidalinti video failu",
+    "en": "Share a video file"
+  },
+  "heroCtaHow": {
+    "lt": "Aktyvūs seedai",
+    "en": "Active seeds"
+  },
+  "searchPlaceholder": {
+    "lt": "Ieškoti pagal pavadinimą...",
+    "en": "Search by title..."
+  },
+  "filterOnlineOnly": {
+    "lt": "Tik online",
+    "en": "Online only"
+  },
+  "sortNewest": {
+    "lt": "Naujausi",
+    "en": "Newest"
+  },
+  "sortSeeders": {
+    "lt": "Daugiausiai seederių",
+    "en": "Most seeders"
+  },
+  "sortSize": {
+    "lt": "Didžiausi failai",
+    "en": "Largest files"
+  },
+  "seederCount": {
+    "lt": {
+      "one": "{count} seederis",
+      "other": "{count} seederiai"
+    },
+    "en": {
+      "one": "{count} seeder",
+      "other": "{count} seeders"
+    }
+  },
+  "peerCount": {
+    "lt": {
+      "one": "{count} dalyvis",
+      "other": "{count} dalyviai"
+    },
+    "en": {
+      "one": "{count} peer",
+      "other": "{count} peers"
+    }
+  },
+  "statusOnline": {
+    "lt": "Gyvas",
+    "en": "Live"
+  },
+  "statusOffline": {
+    "lt": "Offline · 0 seederių",
+    "en": "Offline · 0 seeders"
+  },
+  "emptyGalleryTitle": {
+    "lt": "Galerija kol kas tuščia",
+    "en": "The gallery is empty"
+  },
+  "emptyGalleryDesc": {
+    "lt": "Būk pirmas — pasirink bet kokio dydžio video failą ir pradėk P2P transliaciją per kelias sekundes.",
+    "en": "Be the first — pick any video file and start a live P2P swarm in seconds."
+  },
+  "emptySearchTitle": {
+    "lt": "Nieko nerasta",
+    "en": "No matching videos"
+  },
+  "emptySearchDesc": {
+    "lt": "Pabandyk pakeisti paieškos frazę arba išjungti „Tik online“ filtrą.",
+    "en": "Try adjusting your search query or disabling the Online only filter."
+  },
+  "uploadDialogTitle": {
+    "lt": "Dalintis video per P2P",
+    "en": "Share Video via P2P"
+  },
+  "uploadDialogDesc": {
+    "lt": "Failas nebus siunčiamas į serverį. Tavo naršyklė taps pirmuoju „swarm“ seederiu.",
+    "en": "Your file is never uploaded to a server. Your browser becomes the initial swarm seeder."
+  },
+  "dropzonePrompt": {
+    "lt": "Nutempk video failą čia arba spustelėk pasirinkti",
+    "en": "Drop a video file here or click to browse"
+  },
+  "dropzoneHint": {
+    "lt": "MP4, WebM, MOV, MKV · Neribotas dydis (10 GB, 50 GB+)",
+    "en": "MP4, WebM, MOV, MKV · Unlimited size (10 GB, 50 GB+)"
+  },
+  "pickWithHandle": {
+    "lt": "Pasirinkti su 1-click atkūrimu (rekomenduojama)",
+    "en": "Select with 1-click resume (recommended)"
+  },
+  "analyzingVideo": {
+    "lt": "Analizuojamas failas ir generuojama animuota miniatiūra...",
+    "en": "Analyzing file and generating animated preview..."
+  },
+  "codecWarning": {
+    "lt": "Naršyklė gali negalėti tiesiogiai atkurti šio kodeko, bet žiūrovai galės jį sklandžiai atsisiųsti per P2P.",
+    "en": "Browsers may not natively play this codec, but viewers can still download the full file via P2P."
+  },
+  "fieldTitle": {
+    "lt": "Pavadinimas",
+    "en": "Title"
+  },
+  "fieldTitlePlaceholder": {
+    "lt": "Įvesk video pavadinimą",
+    "en": "Enter video title"
+  },
+  "fieldDescription": {
+    "lt": "Aprašymas (nebūtina)",
+    "en": "Description (optional)"
+  },
+  "fieldDescriptionPlaceholder": {
+    "lt": "Trumpas video aprašymas...",
+    "en": "Short description..."
+  },
+  "fieldPosterFrame": {
+    "lt": "Pagrindinis miniatiūros kadras",
+    "en": "Cover thumbnail frame"
+  },
+  "fieldVisibility": {
+    "lt": "Matomumas ir šifravimas",
+    "en": "Visibility & encryption"
+  },
+  "visPublicTitle": {
+    "lt": "Viešas",
+    "en": "Public"
+  },
+  "visPublicDesc": {
+    "lt": "Rodomas galerijoje visiems",
+    "en": "Listed in the public gallery"
+  },
+  "visUnlistedTitle": {
+    "lt": "Tik su nuoroda",
+    "en": "Unlisted"
+  },
+  "visUnlistedDesc": {
+    "lt": "Paslėptas, be slaptažodžio",
+    "en": "Hidden from gallery, no password"
+  },
+  "visEncryptedTitle": {
+    "lt": "Šifruotas",
+    "en": "Encrypted"
+  },
+  "visEncryptedDesc": {
+    "lt": "AES-256-GCM slaptažodžiu",
+    "en": "AES-256-GCM with password"
+  },
+  "fieldPassword": {
+    "lt": "Šifravimo slaptažodis",
+    "en": "Encryption password"
+  },
+  "fieldPasswordPlaceholder": {
+    "lt": "Slaptažodis (min. 4 simboliai)",
+    "en": "Password (min. 4 characters)"
+  },
+  "passwordInfo": {
+    "lt": "Slaptažodis tampa AES-256-GCM šifravimo raktu (PBKDF2). Serveris nemato nei pavadinimo, nei miniatiūros, nei turinio.",
+    "en": "Password derives an AES-256-GCM key via PBKDF2. The server never sees the title, preview, or video data."
+  },
+  "btnPublish": {
+    "lt": "Pradėti seedinti ir gauti nuorodą",
+    "en": "Start seeding & get link"
+  },
+  "btnPublishing": {
+    "lt": "Šifruojama ir paleidžiama...",
+    "en": "Preparing swarm..."
+  },
+  "publishSuccessTitle": {
+    "lt": "Video aktyvus P2P tinkle!",
+    "en": "Video is live on the P2P swarm!"
+  },
+  "publishSuccessNote": {
+    "lt": "Palik šį skirtuką atidarytą, kad kiti galėtų siųstis ir peržiūrėti video.",
+    "en": "Keep this tab open while others stream or join the swarm."
+  },
+  "copyShareLink": {
+    "lt": "Kopijuoti nuorodą",
+    "en": "Copy share link"
+  },
+  "copyOneClickLink": {
+    "lt": "Kopijuoti 1-click nuorodą (su raktu)",
+    "en": "Copy 1-click link (includes key)"
+  },
+  "oneClickHint": {
+    "lt": "Raktas įdedamas į #key= URL fragmentą — jis niekada nesiunčiamas į serverį.",
+    "en": "The key lives in the #key= URL fragment and is never sent to the server."
+  },
+  "copied": {
+    "lt": "Nukopijuota!",
+    "en": "Copied!"
+  },
+  "openVideoPage": {
+    "lt": "Atidaryti video puslapį",
+    "en": "Open video page"
+  },
+  "backToGallery": {
+    "lt": "Atgal į galeriją",
+    "en": "Back to gallery"
+  },
+  "encryptedGateTitle": {
+    "lt": "Šifruotas P2P video",
+    "en": "Encrypted P2P Video"
+  },
+  "encryptedGateDesc": {
+    "lt": "Šis video ir jo metaduomenys yra užšifruoti AES-256-GCM. Įvesk slaptažodį, kad atrakintum ir prisijungtum prie srauto.",
+    "en": "This video and its metadata are end-to-end encrypted with AES-256-GCM. Enter the password to unlock and stream."
+  },
+  "btnUnlock": {
+    "lt": "Atrakinti video",
+    "en": "Unlock video"
+  },
+  "btnUnlocking": {
+    "lt": "Tikrinamas raktas...",
+    "en": "Verifying key..."
+  },
+  "wrongPassword": {
+    "lt": "Neteisingas slaptažodis arba sugadintas raktas.",
+    "en": "Incorrect password or invalid key."
+  },
+  "videoNotFound": {
+    "lt": "Video nerastas arba buvo pašalintas.",
+    "en": "Video not found or was removed."
+  },
+  "offlineBannerTitle": {
+    "lt": "Šiuo metu nėra aktyvių seederių",
+    "en": "No active seeders online right now"
+  },
+  "offlineBannerDesc": {
+    "lt": "Srautas prasidės automatiškai, kai tik prisijungs autorius arba kitas dalyvis. Jei turi šį failą kompiuteryje, gali jį seedinti pats.",
+    "en": "Playback will begin automatically as soon as a seeder comes online. If you have the exact file locally, you can seed it yourself."
+  },
+  "btnSeedLocalFile": {
+    "lt": "Seedinti savo failą",
+    "en": "Seed local file"
+  },
+  "fingerprintMismatch": {
+    "lt": "Pasirinktas failas neatitinka šio video pirštų atspaudo (SHA-256).",
+    "en": "Selected file does not match this video's SHA-256 fingerprint."
+  },
+  "seedingMatched": {
+    "lt": "Failas patvirtintas! Pradėtas seedinimas.",
+    "en": "File verified! Seeding started."
+  },
+  "telemetryTitle": {
+    "lt": "P2P Swarm telemetrija",
+    "en": "P2P Swarm Telemetry"
+  },
+  "telemetrySeeders": {
+    "lt": "Seederiai",
+    "en": "Seeders"
+  },
+  "telemetryPeers": {
+    "lt": "Prisijungę peers",
+    "en": "Connected peers"
+  },
+  "telemetryDownload": {
+    "lt": "Atsisiuntimas",
+    "en": "Download"
+  },
+  "telemetryUpload": {
+    "lt": "Išsiuntimas",
+    "en": "Upload"
+  },
+  "telemetryCached": {
+    "lt": "OPFS talpykloje",
+    "en": "OPFS cached"
+  },
+  "telemetryPieceMap": {
+    "lt": "Blokų žemėlapis (Piece map)",
+    "en": "Piece map"
+  },
+  "toggleSeeding": {
+    "lt": "Dalintis su kitais (Seeding)",
+    "en": "Re-seed to swarm"
+  },
+  "btnClearCache": {
+    "lt": "Išvalyti OPFS talpyklą",
+    "en": "Clear OPFS cache"
+  },
+  "btnDownloadFile": {
+    "lt": "Atsisiųsti pilną failą",
+    "en": "Download full file"
+  },
+  "downloadingFile": {
+    "lt": "Siunčiama ({percent}%)...",
+    "en": "Downloading ({percent}%)..."
+  },
+  "btnDeleteVideo": {
+    "lt": "Pašalinti iš galerijos",
+    "en": "Delete listing"
+  },
+  "confirmDelete": {
+    "lt": "Ar tikrai nori pašalinti šio video įrašą iš serverio?",
+    "en": "Are you sure you want to delete this video listing from the server?"
+  },
+  "chatTitle": {
+    "lt": "P2P pokalbis",
+    "en": "P2P Chat"
+  },
+  "chatSubtitle": {
+    "lt": "Tiesiogiai per WebRTC · Nieko nesaugoma serveryje",
+    "en": "Direct via WebRTC · Never stored on server"
+  },
+  "chatEncryptedBadge": {
+    "lt": "E2E šifruotas",
+    "en": "E2E encrypted"
+  },
+  "chatNickname": {
+    "lt": "Slapyvardis",
+    "en": "Nickname"
+  },
+  "chatPlaceholder": {
+    "lt": "Rašyti žinutę dalyviams...",
+    "en": "Message connected peers..."
+  },
+  "chatEmpty": {
+    "lt": "Kol kas žinučių nėra. Parašyk prisijungusiems dalyviams!",
+    "en": "No messages yet. Say hi to connected peers!"
+  },
+  "chatNoPeers": {
+    "lt": "Prisijunk bent prie 1 dalyvio, kad žinutės pasiektų kitus.",
+    "en": "Connect to at least 1 peer to exchange live messages."
+  },
+  "mySeedsTitle": {
+    "lt": "Mano seedai",
+    "en": "My Seeds"
+  },
+  "mySeedsDesc": {
+    "lt": "Šioje naršyklėje išsaugoti tavo įkelti arba seedinami video (IndexedDB).",
+    "en": "Videos you uploaded or seeded from this browser (stored in IndexedDB)."
+  },
+  "mySeedsEmpty": {
+    "lt": "Dar neturi išsaugotų seedų.",
+    "en": "No saved seeds yet."
+  },
+  "seedStatusActive": {
+    "lt": "Aktyvus",
+    "en": "Seeding"
+  },
+  "seedStatusPaused": {
+    "lt": "Pristabdytas",
+    "en": "Paused"
+  },
+  "btnResumeSeed": {
+    "lt": "Tęsti seedinimą",
+    "en": "Resume seeding"
+  },
+  "btnStopSeed": {
+    "lt": "Stabdyti",
+    "en": "Stop"
+  },
+  "btnRemoveSeed": {
+    "lt": "Pašalinti",
+    "en": "Remove"
+  },
+  "badgeEncrypted": {
+    "lt": "Šifruotas",
+    "en": "Encrypted"
+  },
+  "badgeUnlisted": {
+    "lt": "Tik su nuoroda",
+    "en": "Unlisted"
+  },
+  "badgePublic": {
+    "lt": "Viešas",
+    "en": "Public"
+  },
+  "badgeSeedingYou": {
+    "lt": "Tu seedini",
+    "en": "You are seeding"
+  },
+  "themeDark": {
+    "lt": "Tamsi tema",
+    "en": "Dark theme"
+  },
+  "themeLight": {
+    "lt": "Šviesi tema",
+    "en": "Light theme"
+  },
+  "swUnsupported": {
+    "lt": "Tavo naršyklė nepalaiko Service Worker srautinio atkūrimo (reikalingas HTTPS arba localhost).",
+    "en": "Your browser does not support Service Worker streaming (requires HTTPS or localhost)."
+  },
+  "videoMetaSize": {
+    "lt": "Dydis",
+    "en": "Size"
+  },
+  "videoMetaPieces": {
+    "lt": "Blokai",
+    "en": "Pieces"
+  },
+  "videoMetaDuration": {
+    "lt": "Trukmė",
+    "en": "Duration"
+  }
+}
