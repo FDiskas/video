@@ -2,6 +2,7 @@ import { Flag } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { REPORT_REASONS, type ReportPayload, type ReportReason } from "../../shared/types";
 import { useI18n } from "../i18n/context";
+import { reportReasonLabels } from "../lib/report-reasons";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
@@ -25,13 +26,7 @@ export function ReportDialog({ videoId, open, onOpenChange }: ReportDialogProps)
   const [contact, setContact] = useState("");
   const [state, setState] = useState<SendState>("idle");
 
-  const reasonLabels: Record<ReportReason, string> = {
-    illegal: t.reportReasonIllegal,
-    copyright: t.reportReasonCopyright,
-    violence: t.reportReasonViolence,
-    spam: t.reportReasonSpam,
-    other: t.reportReasonOther,
-  };
+  const reasonLabels = reportReasonLabels(t);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {

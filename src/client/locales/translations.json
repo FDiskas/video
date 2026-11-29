@@ -618,5 +618,135 @@
   "footerPrivacy": {
     "lt": "Privatumas ir taisyklės",
     "en": "Privacy & rules"
+  },
+  "adminTitle": {
+    "lt": "Administravimas",
+    "en": "Administration"
+  },
+  "adminTokenLabel": {
+    "lt": "Admin raktas",
+    "en": "Admin token"
+  },
+  "adminTokenHint": {
+    "lt": "Įvesk tą pačią reikšmę, kaip serverio ADMIN_TOKEN.",
+    "en": "Enter the same value as the server's ADMIN_TOKEN."
+  },
+  "adminLogin": {
+    "lt": "Prisijungti",
+    "en": "Sign in"
+  },
+  "adminLogout": {
+    "lt": "Atsijungti",
+    "en": "Sign out"
+  },
+  "adminRefresh": {
+    "lt": "Atnaujinti",
+    "en": "Refresh"
+  },
+  "adminAccessDenied": {
+    "lt": "Neteisingas raktas, arba serveryje ADMIN_TOKEN nenustatytas.",
+    "en": "Wrong token, or ADMIN_TOKEN is not set on the server."
+  },
+  "adminLoadFailed": {
+    "lt": "Nepavyko įkelti duomenų. Bandyk dar kartą.",
+    "en": "Could not load the data. Try again."
+  },
+  "adminStatVideos": {
+    "lt": "Video",
+    "en": "Videos"
+  },
+  "adminStatVideosDetail": {
+    "lt": "{public} viešų · {unlisted} nelistintų · {encrypted} šifruotų",
+    "en": "{public} public · {unlisted} unlisted · {encrypted} encrypted"
+  },
+  "adminStatSize": {
+    "lt": "Bendras dydis",
+    "en": "Total size"
+  },
+  "adminStatSwarm": {
+    "lt": "Aktyvūs dabar",
+    "en": "Active now"
+  },
+  "adminStatSwarmDetail": {
+    "lt": "{seeded} video su seederiais · {peers} peerų",
+    "en": "{seeded} videos with seeders · {peers} peers"
+  },
+  "adminStatReports": {
+    "lt": "Pranešimai",
+    "en": "Reports"
+  },
+  "adminStatReportsDetail": {
+    "lt": "{lastDay} per 24 h · {videos} video",
+    "en": "{lastDay} in 24 h · {videos} videos"
+  },
+  "adminStatExpired": {
+    "lt": "Ištrinta pasibaigus terminui",
+    "en": "Expired"
+  },
+  "adminReportedVideos": {
+    "lt": "Video su pranešimais",
+    "en": "Reported videos"
+  },
+  "adminNoReports": {
+    "lt": "Pranešimų nėra.",
+    "en": "No reports."
+  },
+  "adminVideoDeleted": {
+    "lt": "Ištrintas",
+    "en": "Deleted"
+  },
+  "adminUntitled": {
+    "lt": "(be pavadinimo)",
+    "en": "(untitled)"
+  },
+  "adminEncryptedTitle": {
+    "lt": "Šifruotas video",
+    "en": "Encrypted video"
+  },
+  "adminEncryptedHint": {
+    "lt": "Be rakto iš nuorodos turinio nepamatysi.",
+    "en": "You cannot see the content without the key from the link."
+  },
+  "adminReportCount": {
+    "lt": {
+      "one": "{count} pranešimas",
+      "other": "Pranešimų: {count}"
+    },
+    "en": {
+      "one": "{count} report",
+      "other": "{count} reports"
+    }
+  },
+  "adminSeeders": {
+    "lt": "Seederių: {count}",
+    "en": "Seeders: {count}"
+  },
+  "adminContact": {
+    "lt": "Kontaktas",
+    "en": "Contact"
+  },
+  "adminOpenVideo": {
+    "lt": "Atidaryti",
+    "en": "Open"
+  },
+  "adminDeleteVideo": {
+    "lt": "Ištrinti video",
+    "en": "Delete video"
+  },
+  "adminConfirmDelete": {
+    "lt": "Ištrinti video „{title}“ ir visus pranešimus apie jį? To atšaukti negalima.",
+    "en": "Delete the video \"{title}\" and all reports about it? You cannot undo this."
+  },
+  "adminRemoveRecord": {
+    "lt": "Pašalinti įrašą",
+    "en": "Remove record"
+  },
+  "adminConfirmRemoveRecord": {
+    "lt": "Video „{title}“ jau ištrintas. Pašalinti pranešimus apie jį?",
+    "en": "The video \"{title}\" is already deleted. Remove its reports?"
+  },
+  "adminDeleteFailed": {
+    "lt": "Nepavyko ištrinti video.",
+    "en": "Could not delete the video."
   }
 }

@@ -11,7 +11,8 @@ updated: 2026-11-29
 - Production serves a client bundle built by the server (`src/server/client-bundle.ts`), not Bun's HTML import, because headers (CSP etc.) cannot be set on HTMLBundle routes. Dev (`NODE_ENV=development`) still uses the HTML import with HMR and no CSP.
 - Fonts are served by `/fonts.css` + `/fonts/:file` (`src/server/fonts.ts`) from `@fontsource/*`, loaded at runtime from `main.tsx`.
 - `/privacy` gets controller data from `OPERATOR_NAME` / `OPERATOR_EMAIL` via `/api/site-info`; never hard-code personal data in the repo.
-- Moderation API needs `ADMIN_TOKEN` (32+ chars), otherwise it answers 404.
+- Moderation API (`/api/admin/stats|reports|videos/:id`) needs `ADMIN_TOKEN` (32+ chars; shorter = admin off) as `Authorization: Bearer`, otherwise it answers 404. UI at `/admin` (`noindex`) keeps the token in `localStorage` (`video.adminToken`) and renders alone in `App` (no gallery socket, no seed resume). Admin delete (`deleteWithReports`) removes the video **and its reports** (owner request); for an already-gone video it removes only the reports. Owner delete and expiry keep reports until `REPORT_TTL_DAYS`.
+- Only `PUBLIC_*` env vars reach the client bundle (`client-bundle.ts` `env`, `bunfig.toml` `[serve.static]`). Never give a secret a `PUBLIC_` name.
 - The "Hide my IP" (relay only, `iceTransportPolicy: "relay"`) toggle is hidden unless `TURN_RELAY_ONLY_MODE=true`. Owner decision: the TURN provider (metered.ca) bills bandwidth, and relay only may become a paid feature later. TURN stays in `iceServers` as the NAT fallback.
 
 ### Why

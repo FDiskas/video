@@ -2,6 +2,8 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type {
+  AdminReport,
+  AdminStats,
   EncryptedVideoRecord,
   PublicOrUnlistedVideo,
   ReportReason,
@@ -69,11 +71,15 @@ export interface NewReport {
   createdAt: number;
 }
 
-export interface StoredReport extends NewReport {
-  id: number;
-  videoVisibility: VideoVisibility | null;
-  videoTitle: string | null;
+export type StoredReport = Omit<AdminReport, "seederCount">;
+
+interface ModerationDeletion {
+  videoDeleted: boolean;
+  reportsDeleted: number;
 }
+
+/** The admin stats that SQLite knows; live swarm numbers come from the tracker. */
+type StoredStats = Omit<AdminStats, "swarm">;
 
 interface DbReportRow {
   id: number;
@@ -267,9 +273,12 @@ export class VideoDatabase {
     return res.changes > 0;
   }
 
-  /** Deletes a video without the owner token (moderation). */
-  deleteById(id: string): boolean {
-    return this.db.query("DELETE FROM videos WHERE id = ?").run(id).changes > 0;
+  /** Moderation: deletes a video without the owner token, and every report about it. */
+  deleteWithReports(id: string): ModerationDeletion {
+    return this.db.transaction(() => ({
+      videoDeleted: this.db.query("DELETE FROM videos WHERE id = ?").run(id).changes > 0,
+      reportsDeleted: this.db.query("DELETE FROM reports WHERE video_id = ?").run(id).changes,
+    }))();
   }
 
   /** Records that the owner is still active. Returns false for a wrong id or token. */
@@ -352,6 +361,41 @@ export class VideoDatabase {
 
   pruneReports(createdBefore: number): void {
     this.db.query("DELETE FROM reports WHERE created_at < ?").run(createdBefore);
+  }
+
+  getStats(reportsSince: number): StoredStats {
+    const videos: Record<VideoVisibility, number> = { public: 0, unlisted: 0, encrypted: 0 };
+    const byVisibility = this.db
+      .query("SELECT visibility, COUNT(*) AS count FROM videos GROUP BY visibility")
+      .all() as { visibility: VideoVisibility; count: number }[];
+    for (const { visibility, count } of byVisibility) videos[visibility] = count;
+
+    const counts = this.db
+      .query(`
+        SELECT
+          (SELECT COALESCE(SUM(file_size), 0) FROM videos) AS total_video_bytes,
+          (SELECT COUNT(*) FROM reports) AS reports,
+          (SELECT COUNT(*) FROM reports WHERE created_at >= $since) AS reports_last_day,
+          (SELECT COUNT(DISTINCT r.video_id) FROM reports r JOIN videos v ON v.id = r.video_id)
+            AS reported_videos,
+          (SELECT COUNT(*) FROM expired_videos) AS expired_videos
+      `)
+      .get({ $since: reportsSince }) as {
+      total_video_bytes: number;
+      reports: number;
+      reports_last_day: number;
+      reported_videos: number;
+      expired_videos: number;
+    };
+
+    return {
+      videos,
+      totalVideoBytes: counts.total_video_bytes,
+      reports: counts.reports,
+      reportsLastDay: counts.reports_last_day,
+      reportedVideos: counts.reported_videos,
+      expiredVideos: counts.expired_videos,
+    };
   }
 
   close(): void {

@@ -123,6 +123,42 @@ export interface ReportPayload {
   contact?: string;
 }
 
+export interface AdminReport {
+  id: number;
+  videoId: string;
+  reason: ReportReason;
+  details: string;
+  contact: string;
+  createdAt: number;
+  /** Null when the video was already deleted. */
+  videoVisibility: VideoVisibility | null;
+  videoTitle: string | null;
+  seederCount: number;
+}
+
+export interface AdminReportsResponse {
+  reports: AdminReport[];
+}
+
+export interface SwarmTotals {
+  /** Videos with at least one peer in their swarm room. */
+  activeVideos: number;
+  /** Videos with at least one seeder. */
+  seededVideos: number;
+  peers: number;
+}
+
+export interface AdminStats {
+  videos: Record<VideoVisibility, number>;
+  totalVideoBytes: number;
+  reports: number;
+  reportsLastDay: number;
+  /** Videos that still exist and have at least one report. */
+  reportedVideos: number;
+  expiredVideos: number;
+  swarm: SwarmTotals;
+}
+
 // WebSocket signaling & swarm tracker protocol
 export type ClientWsMessage =
   | { type: "subscribe-gallery" }

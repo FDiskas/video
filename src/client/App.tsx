@@ -11,15 +11,15 @@ import { I18nProvider } from "./i18n/context";
 import { startOwnerHeartbeat } from "./lib/owner-heartbeat";
 import { swarmManager } from "./lib/p2p-engine";
 import { ensureServiceWorker } from "./lib/sw-bridge";
+import { useTheme } from "./lib/use-theme";
 import { trackerWs } from "./lib/ws-client";
+import { AdminPage } from "./pages/AdminPage";
 import { GalleryPage } from "./pages/GalleryPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { WatchPage } from "./pages/WatchPage";
 
-const THEME_KEY = "video.theme";
 const PRIVACY_PATH = "/privacy";
-
-type Theme = "dark" | "light";
+const ADMIN_PATH = "/admin";
 
 type Route = { page: "gallery" } | { page: "watch"; videoId: string } | { page: "privacy" };
 
@@ -29,18 +29,8 @@ function routeFromPath(pathname: string): Route {
   return match ? { page: "watch", videoId: decodeURIComponent(match[1]) } : { page: "gallery" };
 }
 
-function getInitialTheme(): Theme {
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "light" || saved === "dark") return saved;
-  } catch {
-    // ignore
-  }
-  return "dark";
-}
-
 function VideoAppInner() {
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const { theme, toggleTheme } = useTheme();
   const [route, setRoute] = useState<Route>(() => routeFromPath(window.location.pathname));
   const [videos, setVideos] = useState<PublicOrUnlistedVideo[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(true);
@@ -48,16 +38,6 @@ function VideoAppInner() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mySeedsOpen, setMySeedsOpen] = useState(false);
   const activeVideoId = route.page === "watch" ? route.videoId : null;
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("dark", theme === "dark");
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // ignore
-    }
-  }, [theme]);
 
   useEffect(() => {
     void ensureServiceWorker();
@@ -160,7 +140,7 @@ function VideoAppInner() {
       <Header
         activeSeedCount={activeSeedIds.length}
         theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+        onToggleTheme={toggleTheme}
         onNavigateHome={() => navigate("/")}
         onOpenUpload={() => setUploadOpen(true)}
         onOpenMySeeds={() => setMySeedsOpen(true)}
@@ -209,10 +189,8 @@ function VideoAppInner() {
   );
 }
 
+/** The admin page runs alone: no gallery socket, no seeding, no app chrome. */
 export function App() {
-  return (
-    <I18nProvider>
-      <VideoAppInner />
-    </I18nProvider>
-  );
+  const isAdminPage = window.location.pathname === ADMIN_PATH;
+  return <I18nProvider>{isAdminPage ? <AdminPage /> : <VideoAppInner />}</I18nProvider>;
 }

@@ -1,0 +1,140 @@
+import { ExternalLink, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { useI18n } from "../i18n/context";
+import { withParams } from "../i18n/translate";
+import type { ReportedVideo } from "../lib/admin-reports";
+import { reportReasonLabels } from "../lib/report-reasons";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
+
+interface AdminReportedVideoCardProps {
+  video: ReportedVideo;
+  deleting: boolean;
+  onDelete: (video: ReportedVideo) => void;
+}
+
+function watchUrl(videoId: string): string {
+  return `/v/${encodeURIComponent(videoId)}`;
+}
+
+/** Encrypted videos keep their poster inside the encrypted metadata, so only clear ones have one. */
+function Poster({ video }: { video: ReportedVideo }) {
+  const [failed, setFailed] = useState(false);
+  const hasPoster = video.visibility === "public" || video.visibility === "unlisted";
+  if (!hasPoster || failed) {
+    return <div className="aspect-video w-32 shrink-0 rounded-md bg-muted" />;
+  }
+  return (
+    <img
+      src={`/api/videos/${encodeURIComponent(video.videoId)}/poster.jpg`}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="aspect-video w-32 shrink-0 rounded-md bg-muted object-cover"
+    />
+  );
+}
+
+export function AdminReportedVideoCard({ video, deleting, onDelete }: AdminReportedVideoCardProps) {
+  const { t, language } = useI18n();
+  const reasonLabels = reportReasonLabels(t);
+  const isDeleted = video.visibility === null;
+  const title =
+    video.visibility === "encrypted" ? t.adminEncryptedTitle : video.title || t.adminUntitled;
+
+  return (
+    <Card className={isDeleted ? "p-4 opacity-60" : "p-4"}>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Poster video={video} />
+
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isDeleted ? (
+              <span className="font-semibold">{title}</span>
+            ) : (
+              <a
+                href={watchUrl(video.videoId)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold hover:underline"
+              >
+                {title}
+              </a>
+            )}
+            <code className="text-xs text-muted-foreground">{video.videoId}</code>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {isDeleted ? (
+              <Badge variant="offline">{t.adminVideoDeleted}</Badge>
+            ) : (
+              <Badge variant={video.visibility === "encrypted" ? "encrypted" : "secondary"}>
+                {video.visibility}
+              </Badge>
+            )}
+            <Badge>
+              {withParams(t.adminReportCount(video.reports.length), {
+                count: video.reports.length,
+              })}
+            </Badge>
+            {video.reasons.map((reason) => (
+              <Badge key={reason} variant="outline">
+                {reasonLabels[reason]}
+              </Badge>
+            ))}
+            {!isDeleted && (
+              <Badge variant={video.seederCount > 0 ? "live" : "offline"}>
+                {withParams(t.adminSeeders, { count: video.seederCount })}
+              </Badge>
+            )}
+          </div>
+
+          {video.visibility === "encrypted" && (
+            <p className="text-xs text-muted-foreground">{t.adminEncryptedHint}</p>
+          )}
+
+          <ul className="space-y-1.5 border-l-2 border-border pl-3 text-sm">
+            {video.reports.map((report) => (
+              <li key={report.id}>
+                <span className="text-xs text-muted-foreground">
+                  {new Date(report.createdAt).toLocaleString(language)} ·{" "}
+                  {reasonLabels[report.reason]}
+                </span>
+                {report.details && (
+                  <p className="whitespace-pre-wrap break-words">{report.details}</p>
+                )}
+                {report.contact && (
+                  <p className="text-xs text-muted-foreground">
+                    {t.adminContact}: <span className="break-all">{report.contact}</span>
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="flex shrink-0 gap-2 sm:flex-col">
+          {!isDeleted && (
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <a href={watchUrl(video.videoId)} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="size-3.5" />
+                {t.adminOpenVideo}
+              </a>
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="destructive"
+            className="gap-1.5"
+            disabled={deleting}
+            onClick={() => onDelete(video)}
+          >
+            <Trash2 className="size-3.5" />
+            {isDeleted ? t.adminRemoveRecord : t.adminDeleteVideo}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}

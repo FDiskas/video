@@ -1,6 +1,9 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { isSafeId } from "../shared/ids";
 import {
+  type AdminReport,
+  type AdminReportsResponse,
+  type AdminStats,
   type PublicOrUnlistedVideo,
   REPORT_REASONS,
   type ReportReason,
@@ -24,6 +27,7 @@ import type { SwarmTracker } from "./tracker";
 import { type NewVideo, validateCreateVideoPayload } from "./video-payload";
 
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const GALLERY_SIZE = 120;
 /** The gallery picks the most seeded videos from this many of the newest ones. */
 const GALLERY_CANDIDATES = 1000;
@@ -194,11 +198,36 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     return jsonResponse({ ok: true }, { status: 201 });
   }
 
+  /** Admin routes answer 404 without a valid token, so they look like they do not exist. */
+  function adminOnly<R extends Request>(handler: (req: R) => Response | Promise<Response>) {
+    return (req: R) => (isAdmin(req) ? handler(req) : errorResponse(404, "Not found"));
+  }
+
+  function listReportsForAdmin(): Response {
+    const reports: AdminReport[] = db.listReports(ADMIN_REPORT_LIMIT).map((report) => ({
+      ...report,
+      seederCount: tracker.getRoomStats(report.videoId).seeders,
+    }));
+    return jsonResponse({ reports } satisfies AdminReportsResponse, {
+      headers: { "Cache-Control": NO_STORE },
+    });
+  }
+
+  function getAdminStats(): Response {
+    const stats: AdminStats = {
+      ...db.getStats(Date.now() - DAY_MS),
+      swarm: tracker.getTotals(),
+    };
+    return jsonResponse(stats, { headers: { "Cache-Control": NO_STORE } });
+  }
+
   async function adminDeleteVideo(req: IdRequest): Promise<Response> {
-    if (!isAdmin(req)) return errorResponse(404, "Not found");
     const access = db.getAccess(req.params.id);
-    if (!access || !db.deleteById(req.params.id)) return errorResponse(404, "Video not found");
-    return finishDeletion(req.params.id, access.visibility);
+    const { videoDeleted, reportsDeleted } = db.deleteWithReports(req.params.id);
+    if (access && videoDeleted) return finishDeletion(req.params.id, access.visibility);
+    // The video was already gone (owner or expiry); removing its reports is still a success.
+    if (reportsDeleted > 0) return jsonResponse({ ok: true });
+    return errorResponse(404, "Video not found");
   }
 
   function previewImageRoute(kind: PreviewImageKind) {
@@ -266,17 +295,9 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     "/api/videos/:id/owner-ping": { POST: pingOwner },
     "/api/videos/:id/report": { POST: reportVideo },
 
-    "/api/admin/reports": {
-      GET: (req: Request) => {
-        if (!isAdmin(req)) return errorResponse(404, "Not found");
-        return jsonResponse(
-          { reports: db.listReports(ADMIN_REPORT_LIMIT) },
-          { headers: { "Cache-Control": NO_STORE } },
-        );
-      },
-    },
-
-    "/api/admin/videos/:id": { DELETE: adminDeleteVideo },
+    "/api/admin/stats": { GET: adminOnly(getAdminStats) },
+    "/api/admin/reports": { GET: adminOnly(listReportsForAdmin) },
+    "/api/admin/videos/:id": { DELETE: adminOnly(adminDeleteVideo) },
   };
 
   return {

@@ -7,6 +7,7 @@ import type {
   RoomPeerInfo,
   ServerErrorCode,
   ServerWsMessage,
+  SwarmTotals,
   VideoVisibility,
 } from "../shared/types";
 import type { VideoAccess } from "./db";
@@ -108,6 +109,17 @@ export class SwarmTracker {
       if (member.isSeeder) seederAddresses.add(member.ws.data.ipKey);
     }
     return { seeders: seederAddresses.size, peers: room.members.size };
+  }
+
+  getTotals(): SwarmTotals {
+    const totals: SwarmTotals = { activeVideos: 0, seededVideos: 0, peers: 0 };
+    for (const videoId of this.rooms.keys()) {
+      const { seeders, peers } = this.getRoomStats(videoId);
+      if (peers > 0) totals.activeVideos += 1;
+      if (seeders > 0) totals.seededVideos += 1;
+      totals.peers += peers;
+    }
+    return totals;
   }
 
   listSeededVideoIds(): string[] {

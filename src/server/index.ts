@@ -27,6 +27,7 @@ const MAX_WS_PAYLOAD_BYTES = 64 * 1024;
 const WS_IDLE_TIMEOUT_SECONDS = 120;
 const MAX_WS_CONNECTIONS_PER_CLIENT = 20;
 const SPA_PATHS = ["/", "/v/*", "/privacy"] as const;
+const ADMIN_PATH = "/admin";
 
 const config = loadServerConfig();
 const db = new VideoDatabase(config.dbPath);
@@ -98,10 +99,14 @@ let cachedSwCode = await buildServiceWorker();
  */
 async function buildPageRoutes() {
   if (config.isDev) {
-    return Object.fromEntries(SPA_PATHS.map((path) => [path, indexHtml]));
+    return Object.fromEntries([...SPA_PATHS, ADMIN_PATH].map((path) => [path, indexHtml]));
   }
   const bundle = await buildClientBundle(resolve(import.meta.dir, "../client/index.html"));
   const serveIndex = () => new Response(bundle.indexHtml, { headers: documentHeaders() });
+  const serveAdminPage = () =>
+    new Response(bundle.indexHtml, {
+      headers: { ...documentHeaders(), "X-Robots-Tag": "noindex, nofollow" },
+    });
   const serveWatchPage = createWatchPageHandler({
     indexHtml: new TextDecoder().decode(bundle.indexHtml),
     db,
@@ -112,6 +117,7 @@ async function buildPageRoutes() {
     ...bundle.assets,
     ...Object.fromEntries(SPA_PATHS.map((path) => [path, serveIndex])),
     "/v/:id": serveWatchPage,
+    [ADMIN_PATH]: serveAdminPage,
   };
 }
 
