@@ -1,0 +1,1 @@
+- [project/](project/INDEX.md) — project facts and decisions not visible in code. tags: deploy, docker, dokploy, infrastructure

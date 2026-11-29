@@ -42,15 +42,16 @@ export class SwarmTracker {
     return { seeders, peers: room.size };
   }
 
+  listSeededVideoIds(): string[] {
+    return Array.from(this.rooms.keys()).filter(
+      (videoId) => this.getRoomStats(videoId).seeders > 0,
+    );
+  }
+
   getAllStats(): Record<string, { seeders: number; peers: number }> {
     const out: Record<string, { seeders: number; peers: number }> = {};
     for (const [videoId, room] of this.rooms.entries()) {
-      if (room.size === 0) continue;
-      let seeders = 0;
-      for (const m of room.values()) {
-        if (m.isSeeder) seeders++;
-      }
-      out[videoId] = { seeders, peers: room.size };
+      if (room.size > 0) out[videoId] = this.getRoomStats(videoId);
     }
     return out;
   }

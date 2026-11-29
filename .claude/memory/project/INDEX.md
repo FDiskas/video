@@ -1,0 +1,2 @@
+- [dokploy-docker-runtime](dokploy-docker-runtime.md) — Dokploy + Dockerfile deploy; Bun runtime bundling needs dev deps; SQLite volume at /app/data. tags: deploy, docker, dokploy, sqlite
+- [video-expiry-and-sprites](video-expiry-and-sprites.md) — 30-day no-seeder expiry, 410 tombstones, sprite files in data/sprites, client auto-forgets gone seeds. tags: expiry, sprite, cleanup, opfs

@@ -5,10 +5,12 @@ import type {
   CreateVideoPayload,
   EncryptedVideoRecord,
   PublicOrUnlistedVideo,
+  SpriteLayout,
   SpriteMeta,
   VideoRecord,
   VideoVisibility,
 } from "../shared/types";
+import { spriteImageUrl } from "./sprite-files";
 
 interface DbVideoRow {
   id: string;
@@ -30,6 +32,25 @@ interface DbVideoRow {
   fingerprint: string;
   owner_token_hash: string;
   created_at: number;
+  last_seeded_at: number;
+}
+
+/** Keeps only the layout: the image itself lives in a sprite file, not in SQLite. */
+function toSpriteLayoutJson(sprite: SpriteMeta | null | undefined): string | null {
+  if (!sprite) return null;
+  const { frameCount, columns, rows, frameWidth, frameHeight, posterIndex } = sprite;
+  const layout: SpriteLayout = { frameCount, columns, rows, frameWidth, frameHeight, posterIndex };
+  return JSON.stringify(layout);
+}
+
+function parseSprite(videoId: string, spriteJson: string | null): SpriteMeta | null {
+  if (!spriteJson) return null;
+  try {
+    const layout = JSON.parse(spriteJson) as SpriteLayout;
+    return { ...layout, imageUrl: spriteImageUrl(videoId) };
+  } catch {
+    return null;
+  }
 }
 
 export class VideoDatabase {
@@ -66,10 +87,17 @@ export class VideoDatabase {
         piece_count INTEGER NOT NULL,
         fingerprint TEXT NOT NULL,
         owner_token_hash TEXT NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        last_seeded_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_videos_visibility_created
         ON videos (visibility, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_videos_last_seeded
+        ON videos (last_seeded_at);
+      CREATE TABLE IF NOT EXISTS expired_videos (
+        id TEXT PRIMARY KEY,
+        expired_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -81,13 +109,13 @@ export class VideoDatabase {
         duration, width, height, sprite_json,
         salt, encrypted_meta, encrypted_meta_iv,
         file_size, piece_size, piece_count, fingerprint,
-        owner_token_hash, created_at
+        owner_token_hash, created_at, last_seeded_at
       ) VALUES (
         $id, $visibility, $title, $description, $fileName, $mimeType,
         $duration, $width, $height, $spriteJson,
         $salt, $encryptedMeta, $encryptedMetaIv,
         $fileSize, $pieceSize, $pieceCount, $fingerprint,
-        $ownerTokenHash, $createdAt
+        $ownerTokenHash, $createdAt, $createdAt
       )
     `);
 
@@ -102,7 +130,7 @@ export class VideoDatabase {
       $duration: isEncrypted ? null : (payload.duration ?? 0),
       $width: isEncrypted ? null : (payload.width ?? 0),
       $height: isEncrypted ? null : (payload.height ?? 0),
-      $spriteJson: isEncrypted || !payload.sprite ? null : JSON.stringify(payload.sprite),
+      $spriteJson: isEncrypted ? null : toSpriteLayoutJson(payload.sprite),
       $salt: isEncrypted ? (payload.salt ?? "") : null,
       $encryptedMeta: isEncrypted ? (payload.encryptedMeta ?? "") : null,
       $encryptedMetaIv: isEncrypted ? (payload.encryptedMetaIv ?? "") : null,
@@ -146,6 +174,47 @@ export class VideoDatabase {
     return res.changes > 0;
   }
 
+  listVideoIds(): Set<string> {
+    const rows = this.db.prepare("SELECT id FROM videos").all() as { id: string }[];
+    return new Set(rows.map((row) => row.id));
+  }
+
+  markSeeded(videoIds: readonly string[], seededAt: number): void {
+    const stmt = this.db.prepare("UPDATE videos SET last_seeded_at = ? WHERE id = ?");
+    this.db.transaction(() => {
+      for (const videoId of videoIds) stmt.run(seededAt, videoId);
+    })();
+  }
+
+  /**
+   * Deletes every video that nobody seeded since `seededBefore` and leaves a tombstone,
+   * so the API can tell "expired" apart from "never existed". Returns the deleted ids.
+   */
+  expireUnseeded(seededBefore: number, expiredAt: number): string[] {
+    return this.db.transaction(() => {
+      const rows = this.db
+        .prepare("SELECT id FROM videos WHERE last_seeded_at < ?")
+        .all(seededBefore) as { id: string }[];
+      const tombstone = this.db.prepare(
+        "INSERT OR REPLACE INTO expired_videos (id, expired_at) VALUES (?, ?)",
+      );
+      const remove = this.db.prepare("DELETE FROM videos WHERE id = ?");
+      for (const { id } of rows) {
+        tombstone.run(id, expiredAt);
+        remove.run(id);
+      }
+      return rows.map((row) => row.id);
+    })();
+  }
+
+  isExpired(videoId: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM expired_videos WHERE id = ?").get(videoId));
+  }
+
+  pruneTombstones(expiredBefore: number): void {
+    this.db.prepare("DELETE FROM expired_videos WHERE expired_at < ?").run(expiredBefore);
+  }
+
   close(): void {
     this.db.close();
   }
@@ -173,15 +242,6 @@ export class VideoDatabase {
       return record;
     }
 
-    let sprite: SpriteMeta | null = null;
-    if (row.sprite_json) {
-      try {
-        sprite = JSON.parse(row.sprite_json) as SpriteMeta;
-      } catch {
-        sprite = null;
-      }
-    }
-
     const record: PublicOrUnlistedVideo = {
       ...base,
       visibility: row.visibility,
@@ -192,7 +252,7 @@ export class VideoDatabase {
       duration: row.duration ?? 0,
       width: row.width ?? 0,
       height: row.height ?? 0,
-      sprite,
+      sprite: parseSprite(row.id, row.sprite_json),
     };
     return record;
   }

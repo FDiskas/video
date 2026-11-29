@@ -15,6 +15,8 @@ export interface SavedSeedRecord {
   keyBase64Url?: string;
   createdAt: number;
   fileHandle?: FileSystemFileHandle;
+  /** Set when the user stops seeding by hand, so auto-resume leaves the video alone. */
+  paused?: boolean;
 }
 
 const DB_NAME = "video-seeds-db";
@@ -85,45 +87,98 @@ export async function removeSeedRecord(videoId: string): Promise<void> {
   db.close();
 }
 
+type PermissionRequest = (desc?: { mode?: "read" | "readwrite" }) => Promise<PermissionState>;
+
 interface HandleWithPermission extends FileSystemFileHandle {
-  queryPermission?: (desc?: { mode?: "read" | "readwrite" }) => Promise<PermissionState>;
-  requestPermission?: (desc?: { mode?: "read" | "readwrite" }) => Promise<PermissionState>;
+  queryPermission?: PermissionRequest;
+  requestPermission?: PermissionRequest;
 }
 
-export async function resolveFileFromHandle(handle: FileSystemFileHandle): Promise<File | null> {
+const READ_ONLY = { mode: "read" } as const;
+
+async function getFileOrNull(handle: FileSystemFileHandle): Promise<File | null> {
   try {
-    const h = handle as HandleWithPermission;
-    if (h.queryPermission) {
-      const status = await h.queryPermission({ mode: "read" });
-      if (status !== "granted" && h.requestPermission) {
-        const reqStatus = await h.requestPermission({ mode: "read" });
-        if (reqStatus !== "granted") return null;
-      }
-    }
     return await handle.getFile();
   } catch {
     return null;
   }
 }
 
-export function supportsFileSystemPicker(): boolean {
-  return typeof window !== "undefined" && "showOpenFilePicker" in window;
+/** Reads the file only if read access is already granted. Never shows a prompt. */
+export async function readHandleIfGranted(handle: FileSystemFileHandle): Promise<File | null> {
+  const { queryPermission } = handle as HandleWithPermission;
+  try {
+    const status = queryPermission ? await queryPermission.call(handle, READ_ONLY) : "granted";
+    return status === "granted" ? await getFileOrNull(handle) : null;
+  } catch {
+    return null;
+  }
 }
 
-export async function pickVideoFileWithHandle(): Promise<{
+/** Asks for read access when needed. Must run inside a user gesture (click). */
+export async function requestHandleFile(handle: FileSystemFileHandle): Promise<File | null> {
+  const { requestPermission } = handle as HandleWithPermission;
+  try {
+    const status = requestPermission ? await requestPermission.call(handle, READ_ONLY) : "granted";
+    return status === "granted" ? await getFileOrNull(handle) : null;
+  } catch {
+    return null;
+  }
+}
+
+interface DataTransferItemWithHandle extends DataTransferItem {
+  getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+}
+
+/**
+ * Starts reading a dropped file's handle. Call it synchronously inside the drop event,
+ * because the browser clears the drag data after the event ends.
+ */
+export function getDroppedFileHandle(transfer: DataTransfer): Promise<FileSystemFileHandle | null> {
+  const item = transfer.items[0] as DataTransferItemWithHandle | undefined;
+  if (!item?.getAsFileSystemHandle) return Promise.resolve(null);
+  return item
+    .getAsFileSystemHandle()
+    .then((handle) => (handle?.kind === "file" ? (handle as FileSystemFileHandle) : null))
+    .catch(() => null);
+}
+
+export interface PickedVideo {
   file: File;
-  handle: FileSystemFileHandle;
-} | null> {
-  const picker = (
-    window as Window & {
-      showOpenFilePicker?: (opts?: unknown) => Promise<FileSystemFileHandle[]>;
-    }
-  ).showOpenFilePicker;
-  if (!picker) return null;
+  /** Present only in browsers with the File System Access API (Chrome, Edge). */
+  handle?: FileSystemFileHandle;
+}
+
+type OpenFilePicker = (opts?: unknown) => Promise<FileSystemFileHandle[]>;
+
+const VIDEO_INPUT_ACCEPT = "video/*,.mkv,.mov,.mp4,.webm";
+
+function pickWithInput(): Promise<PickedVideo | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = VIDEO_INPUT_ACCEPT;
+    input.onchange = () => {
+      const file = input.files?.[0];
+      resolve(file ? { file } : null);
+    };
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
+/**
+ * Picks a video file. Uses the File System Access picker when possible, so the handle can be saved.
+ * `startIn` opens the picker in the folder of a file the user picked before.
+ */
+export async function pickVideoFile(startIn?: FileSystemFileHandle): Promise<PickedVideo | null> {
+  const picker = (window as Window & { showOpenFilePicker?: OpenFilePicker }).showOpenFilePicker;
+  if (!picker) return pickWithInput();
 
   try {
     const [handle] = await picker({
       multiple: false,
+      startIn,
       types: [
         {
           description: "Video files",

@@ -127,3 +127,22 @@
 .animate-live-dot {
   animation: pulse-live 1.8s ease-in-out infinite;
 }
+
+@keyframes sprite-crossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-sprite-crossfade {
+  animation: sprite-crossfade 500ms ease-in-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sprite-crossfade {
+    animation: none;
+  }
+}

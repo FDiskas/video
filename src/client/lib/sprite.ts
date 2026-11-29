@@ -1,4 +1,4 @@
-import type { SpriteMeta } from "../../shared/types";
+import { SPRITE_DATA_URL_PREFIX, type SpriteMeta } from "../../shared/types";
 
 export interface AnalyzedVideo {
   duration: number;
@@ -140,7 +140,7 @@ export async function analyzeVideoAndBuildSprite(
       dataUrl = canvas.toDataURL("image/webp", quality);
     }
 
-    if (!dataUrl.startsWith("data:image/webp;base64,") || dataUrl.length > MAX_DATA_URL_LEN) {
+    if (!dataUrl.startsWith(SPRITE_DATA_URL_PREFIX) || dataUrl.length > MAX_DATA_URL_LEN) {
       return { duration, width, height, canPlayNatively: true, sprite: null };
     }
 
@@ -150,7 +150,7 @@ export async function analyzeVideoAndBuildSprite(
       height,
       canPlayNatively: true,
       sprite: {
-        dataUrl,
+        imageUrl: dataUrl,
         frameCount: capturedFrames,
         columns: COLUMNS,
         rows: ROWS,

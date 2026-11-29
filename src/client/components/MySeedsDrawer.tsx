@@ -12,16 +12,15 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n/context";
-import { fromBase64Url, importKeyFromBase64Url } from "../lib/crypto";
-import { computeFileFingerprint } from "../lib/fingerprint";
-import { VideoSwarmSession, swarmManager } from "../lib/p2p-engine";
+import { swarmManager } from "../lib/p2p-engine";
 import {
-  type SavedSeedRecord,
-  listSeedRecords,
-  removeSeedRecord,
-  resolveFileFromHandle,
-  saveSeedRecord,
-} from "../lib/seed-store";
+  type ResumeOutcome,
+  forgetSeed,
+  pauseSeed,
+  resumeSeedFromPickedFile,
+  resumeSeedWithPrompt,
+} from "../lib/seed-resume";
+import { type SavedSeedRecord, listSeedRecords, pickVideoFile } from "../lib/seed-store";
 import { formatBytes } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -65,59 +64,22 @@ export function MySeedsDrawer({
     });
   }, []);
 
-  const startSessionForSeed = async (seed: SavedSeedRecord, file: File) => {
-    const fp = await computeFileFingerprint(file);
-    if (fp !== seed.fingerprint) {
-      setError(t.fingerprintMismatch);
-      return;
-    }
-
-    let encryption: { key: CryptoKey; salt: Uint8Array } | null = null;
-    if (seed.visibility === "encrypted" && seed.keyBase64Url && seed.salt) {
-      const key = await importKeyFromBase64Url(seed.keyBase64Url);
-      encryption = { key, salt: fromBase64Url(seed.salt) };
-    }
-
-    const session = new VideoSwarmSession({
-      videoId: seed.videoId,
-      fileSize: seed.fileSize,
-      pieceSize: seed.pieceSize,
-      pieceCount: seed.pieceCount,
-      fileName: seed.fileName,
-      mimeType: seed.mimeType,
-      encryption,
-      localFile: file,
-    });
-    swarmManager.register(session);
-    await session.start();
-    setError(null);
+  const resumeWithNewPick = async (seed: SavedSeedRecord): Promise<ResumeOutcome | null> => {
+    const picked = await pickVideoFile(seed.fileHandle);
+    return picked ? resumeSeedFromPickedFile(seed, picked) : null;
   };
 
   const handleResume = async (seed: SavedSeedRecord) => {
     setError(null);
-    if (seed.fileHandle) {
-      const file = await resolveFileFromHandle(seed.fileHandle);
-      if (file) {
-        await startSessionForSeed(seed, file);
-        return;
-      }
-    }
-
-    // Fallback: let user pick the file manually and verify SHA-256 fingerprint
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "video/*,.mkv,.mov,.mp4,.webm";
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      await startSessionForSeed(seed, file);
-      await saveSeedRecord({ ...seed });
-    };
-    input.click();
+    const outcome = await resumeSeedWithPrompt(seed);
+    const finalOutcome = outcome === "started" ? outcome : await resumeWithNewPick(seed);
+    if (finalOutcome === "fingerprint-mismatch") setError(t.fingerprintMismatch);
+    await loadSeeds();
   };
 
-  const handleStop = (videoId: string) => {
-    swarmManager.stop(videoId);
+  const handleStop = async (seed: SavedSeedRecord) => {
+    await pauseSeed(seed);
+    await loadSeeds();
   };
 
   const handleDelete = async (seed: SavedSeedRecord) => {
@@ -130,8 +92,7 @@ export function MySeedsDrawer({
       }).catch(() => {});
       onDeletedVideo?.(seed.videoId);
     }
-    swarmManager.stop(seed.videoId);
-    await removeSeedRecord(seed.videoId);
+    await forgetSeed(seed.videoId);
     await loadSeeds();
   };
 
@@ -218,11 +179,7 @@ export function MySeedsDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       {isActive ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleStop(seed.videoId)}
-                        >
+                        <Button size="sm" variant="secondary" onClick={() => void handleStop(seed)}>
                           <Square className="size-3" />
                           {t.btnStopSeed}
                         </Button>

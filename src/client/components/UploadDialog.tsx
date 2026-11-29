@@ -8,10 +8,9 @@ import {
   Globe,
   KeyRound,
   Lock,
-  Sparkles,
   Upload,
 } from "lucide-react";
-import { type DragEvent, useRef, useState } from "react";
+import { type DragEvent, useState } from "react";
 import {
   type ClearVideoMeta,
   type CreateVideoPayload,
@@ -32,12 +31,8 @@ import {
   toBase64Url,
 } from "../lib/crypto";
 import { computeFileFingerprint } from "../lib/fingerprint";
-import { VideoSwarmSession, swarmManager } from "../lib/p2p-engine";
-import {
-  pickVideoFileWithHandle,
-  saveSeedRecord,
-  supportsFileSystemPicker,
-} from "../lib/seed-store";
+import { startNewSeed } from "../lib/seed-resume";
+import { getDroppedFileHandle, pickVideoFile } from "../lib/seed-store";
 import { type AnalyzedVideo, analyzeVideoAndBuildSprite } from "../lib/sprite";
 import { formatBytes, formatDuration } from "../lib/utils";
 import { SpritePreview } from "./SpritePreview";
@@ -70,7 +65,6 @@ function cleanFileTitle(name: string): string {
 
 export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogProps) {
   const { t } = useI18n();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
   const [fileHandle, setFileHandle] = useState<FileSystemFileHandle | undefined>(undefined);
@@ -141,15 +135,15 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
   const handleDrop = (e: DragEvent<HTMLElement>) => {
     e.preventDefault();
     const dropped = e.dataTransfer.files[0];
-    if (dropped) {
-      void processFile(dropped);
-    }
+    if (!dropped) return;
+    const pendingHandle = getDroppedFileHandle(e.dataTransfer);
+    void pendingHandle.then((handle) => processFile(dropped, handle ?? undefined));
   };
 
-  const handlePickWithHandle = async () => {
-    const res = await pickVideoFileWithHandle();
-    if (res) {
-      await processFile(res.file, res.handle);
+  const handleBrowse = async () => {
+    const picked = await pickVideoFile();
+    if (picked) {
+      await processFile(picked.file, picked.handle);
     }
   };
 
@@ -189,13 +183,12 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
       };
 
       let payload: CreateVideoPayload;
-      let encryptionKey: CryptoKey | null = null;
       let saltBytes: Uint8Array<ArrayBuffer> | null = null;
       let keyBase64Url: string | undefined;
 
       if (visibility === "encrypted") {
         saltBytes = randomBytes(16);
-        encryptionKey = await deriveKeyFromPassword(password, saltBytes);
+        const encryptionKey = await deriveKeyFromPassword(password, saltBytes);
         keyBase64Url = await exportKeyToBase64Url(encryptionKey);
         const enc = await encryptMetadata(encryptionKey, clearMeta);
         payload = {
@@ -234,37 +227,25 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
 
       const videoId = json.video.id;
 
-      // Start P2P seeding session immediately
-      const session = new VideoSwarmSession({
-        videoId,
-        fileSize: file.size,
-        pieceSize,
-        pieceCount,
-        fileName: file.name,
-        mimeType: file.type || "video/mp4",
-        encryption: encryptionKey && saltBytes ? { key: encryptionKey, salt: saltBytes } : null,
-        localFile: file,
-      });
-      swarmManager.register(session);
-      await session.start();
-
-      // Persist to IndexedDB "My Seeds"
-      await saveSeedRecord({
-        videoId,
-        title: clearMeta.title,
-        visibility,
-        fileSize: file.size,
-        pieceSize,
-        pieceCount,
-        fingerprint,
-        fileName: file.name,
-        mimeType: file.type || "video/mp4",
-        ownerToken,
-        salt: saltBytes ? toBase64Url(saltBytes) : undefined,
-        keyBase64Url,
-        createdAt: Date.now(),
-        fileHandle,
-      });
+      await startNewSeed(
+        {
+          videoId,
+          title: clearMeta.title,
+          visibility,
+          fileSize: file.size,
+          pieceSize,
+          pieceCount,
+          fingerprint,
+          fileName: clearMeta.fileName,
+          mimeType: clearMeta.mimeType,
+          ownerToken,
+          salt: saltBytes ? toBase64Url(saltBytes) : undefined,
+          keyBase64Url,
+          createdAt: Date.now(),
+          fileHandle,
+        },
+        file,
+      );
 
       const origin = window.location.origin;
       const shareUrl = `${origin}/v/${videoId}`;
@@ -398,7 +379,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
               type="button"
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => void handleBrowse()}
               className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-border bg-secondary/30 px-6 py-12 text-center transition-colors hover:border-primary/60 hover:bg-secondary/50 cursor-pointer"
             >
               <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
@@ -409,28 +390,6 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                 <p className="font-mono text-xs text-muted-foreground">{t.dropzoneHint}</p>
               </div>
             </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="video/*,.mkv,.mov,.mp4,.webm"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void processFile(f);
-              }}
-            />
-
-            {supportsFileSystemPicker() && (
-              <Button
-                type="button"
-                variant="secondary"
-                className="w-full"
-                onClick={() => void handlePickWithHandle()}
-              >
-                <Sparkles className="size-4 text-primary" />
-                {t.pickWithHandle}
-              </Button>
-            )}
           </div>
         ) : (
           <div className="space-y-4 pt-1">

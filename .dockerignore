@@ -1,0 +1,16 @@
+.git
+.claude
+.agents
+.vscode
+node_modules
+data
+dist
+public/sw.js
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+Dockerfile
+.dockerignore

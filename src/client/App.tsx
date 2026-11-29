@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PublicOrUnlistedVideo, ServerWsMessage } from "../shared/types";
+import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { MySeedsDrawer } from "./components/MySeedsDrawer";
+import { RemovedSeedsNotice } from "./components/RemovedSeedsNotice";
+import { SeedResumeBanner } from "./components/SeedResumeBanner";
 import { UploadDialog } from "./components/UploadDialog";
 import { I18nProvider } from "./i18n/context";
 import { swarmManager } from "./lib/p2p-engine";
@@ -12,12 +15,14 @@ import { WatchPage } from "./pages/WatchPage";
 
 const THEME_KEY = "video.theme";
 
+type Theme = "dark" | "light";
+
 function getVideoIdFromPath(pathname: string): string | null {
   const match = /^\/v\/([^/]+)$/.exec(pathname);
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-function getInitialTheme(): "dark" | "light" {
+function getInitialTheme(): Theme {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === "light" || saved === "dark") return saved;
@@ -28,7 +33,7 @@ function getInitialTheme(): "dark" | "light" {
 }
 
 function VideoAppInner() {
-  const [theme, setTheme] = useState<"dark" | "light">(getInitialTheme);
+  const [theme, setTheme] = useState<Theme>(getInitialTheme);
   const [activeVideoId, setActiveVideoId] = useState<string | null>(() =>
     getVideoIdFromPath(window.location.pathname),
   );
@@ -134,7 +139,7 @@ function VideoAppInner() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Header
         activeSeedCount={activeSeedIds.length}
         theme={theme}
@@ -144,7 +149,10 @@ function VideoAppInner() {
         onOpenMySeeds={() => setMySeedsOpen(true)}
       />
 
-      <main>
+      <RemovedSeedsNotice />
+      <SeedResumeBanner />
+
+      <main className="flex-1">
         {activeVideoId ? (
           <WatchPage
             videoId={activeVideoId}
@@ -162,6 +170,8 @@ function VideoAppInner() {
           />
         )}
       </main>
+
+      <Footer />
 
       <UploadDialog
         open={uploadOpen}

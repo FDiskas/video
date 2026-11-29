@@ -119,10 +119,6 @@
     "lt": "MP4, WebM, MOV, MKV · Neribotas dydis (10 GB, 50 GB+)",
     "en": "MP4, WebM, MOV, MKV · Unlimited size (10 GB, 50 GB+)"
   },
-  "pickWithHandle": {
-    "lt": "Pasirinkti su 1-click atkūrimu (rekomenduojama)",
-    "en": "Select with 1-click resume (recommended)"
-  },
   "analyzingVideo": {
     "lt": "Analizuojamas failas ir generuojama animuota miniatiūra...",
     "en": "Analyzing file and generating animated preview..."
@@ -379,6 +375,34 @@
     "lt": "Tęsti seedinimą",
     "en": "Resume seeding"
   },
+  "seedResumeBannerText": {
+    "lt": "Kai kurie tavo video dar neseedinami ({count}). Naršyklei reikia vieno tavo paspaudimo.",
+    "en": "Some of your videos are not seeding yet ({count}). The browser needs one click from you."
+  },
+  "seedResumeBannerButton": {
+    "lt": "Tęsti seedinimą",
+    "en": "Resume seeding"
+  },
+  "seedResumePickText": {
+    "lt": "Nepavyko atidaryti failo „{title}“. Pasirink jį dar kartą, ir seedinimas tęsis.",
+    "en": "Could not open the file “{title}”. Pick it again to continue seeding."
+  },
+  "seedResumePickButton": {
+    "lt": "Pasirinkti failą",
+    "en": "Pick file"
+  },
+  "removedSeedExpired": {
+    "lt": "Video „{title}“ pašalintas, nes {days} d. niekas jo nedalino. Jo kopija šioje naršyklėje ištrinta.",
+    "en": "“{title}” was removed because nobody seeded it for {days} days. Its copy in this browser was deleted."
+  },
+  "removedSeedMissing": {
+    "lt": "Video „{title}“ serveryje nebeegzistuoja. Jo kopija šioje naršyklėje ištrinta.",
+    "en": "“{title}” no longer exists on the server. Its copy in this browser was deleted."
+  },
+  "removedSeedDismiss": {
+    "lt": "Supratau",
+    "en": "Got it"
+  },
   "btnStopSeed": {
     "lt": "Stabdyti",
     "en": "Stop"
@@ -426,5 +450,13 @@
   "videoMetaDuration": {
     "lt": "Trukmė",
     "en": "Duration"
+  },
+  "footerOpenSource": {
+    "lt": "© 2026 · MIT licencija",
+    "en": "© 2026 · MIT license"
+  },
+  "footerSourceCode": {
+    "lt": "GitHub",
+    "en": "GitHub"
   }
 }

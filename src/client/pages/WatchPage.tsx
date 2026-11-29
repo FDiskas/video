@@ -41,7 +41,8 @@ import {
   VideoSwarmSession,
   swarmManager,
 } from "../lib/p2p-engine";
-import { type SavedSeedRecord, getSeedRecord, removeSeedRecord } from "../lib/seed-store";
+import { forgetSeed } from "../lib/seed-resume";
+import { type SavedSeedRecord, getSeedRecord } from "../lib/seed-store";
 import { isServiceWorkerSupported } from "../lib/sw-bridge";
 import { formatBytes, formatDuration, formatRelativeTime, formatSpeed } from "../lib/utils";
 
@@ -275,8 +276,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
       method: "DELETE",
       headers: { "x-owner-token": savedSeed.ownerToken },
     });
-    swarmManager.stop(videoId);
-    await removeSeedRecord(videoId);
+    await forgetSeed(videoId);
     onDeleted(videoId);
     onBack();
   };

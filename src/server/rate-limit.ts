@@ -1,6 +1,7 @@
-import type { CreateVideoPayload, SpriteMeta } from "../shared/types";
+import { type CreateVideoPayload, SPRITE_DATA_URL_PREFIX, type SpriteMeta } from "../shared/types";
 
 const MAX_SPRITE_BYTES = 450 * 1024; // ~450 KB base64 ceiling (~330 KB WebP)
+const MAX_SPRITE_FRAMES = 32;
 const MAX_ENCRYPTED_META_BYTES = 600 * 1024;
 const MAX_TITLE_LEN = 140;
 const MAX_DESC_LEN = 2000;
@@ -27,16 +28,24 @@ export class SlidingWindowRateLimiter {
   }
 }
 
+function isPositiveInteger(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
 function validateSprite(sprite: SpriteMeta | null | undefined): string | null {
   if (!sprite) return null;
-  if (typeof sprite.dataUrl !== "string" || !sprite.dataUrl.startsWith("data:image/webp;base64,")) {
+  if (typeof sprite.imageUrl !== "string" || !sprite.imageUrl.startsWith(SPRITE_DATA_URL_PREFIX)) {
     return "Sprite must be a WebP data URL";
   }
-  if (sprite.dataUrl.length > MAX_SPRITE_BYTES) {
-    return "Animated thumbnail exceeds maximum allowed size (400 KB)";
+  if (sprite.imageUrl.length > MAX_SPRITE_BYTES) {
+    return "Animated thumbnail exceeds maximum allowed size (450 KB)";
   }
-  if (!Number.isInteger(sprite.frameCount) || sprite.frameCount < 1 || sprite.frameCount > 32) {
+  if (!isPositiveInteger(sprite.frameCount) || sprite.frameCount > MAX_SPRITE_FRAMES) {
     return "Invalid sprite frame count";
+  }
+  const { columns, rows, frameWidth, frameHeight } = sprite;
+  if (![columns, rows, frameWidth, frameHeight].every(isPositiveInteger)) {
+    return "Invalid sprite layout";
   }
   return null;
 }

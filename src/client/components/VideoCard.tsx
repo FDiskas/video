@@ -20,7 +20,7 @@ export function VideoCard({ video, isLocalSeeder, onSelect }: VideoCardProps) {
     <button
       type="button"
       onClick={() => onSelect(video.id)}
-      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5 cursor-pointer"
+      className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-[border-color,box-shadow] duration-200 hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5 cursor-pointer"
     >
       <div className="relative w-full overflow-hidden">
         <SpritePreview sprite={video.sprite} />

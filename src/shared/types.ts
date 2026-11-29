@@ -1,13 +1,25 @@
 export type VideoVisibility = "public" | "unlisted" | "encrypted";
 
-export interface SpriteMeta {
-  dataUrl: string;
+export const SPRITE_DATA_URL_PREFIX = "data:image/webp;base64,";
+
+/** The server deletes a video after this many days with no seeder. */
+export const VIDEO_TTL_DAYS = 30;
+
+export interface SpriteLayout {
   frameCount: number;
   columns: number;
   rows: number;
   frameWidth: number;
   frameHeight: number;
   posterIndex: number;
+}
+
+export interface SpriteMeta extends SpriteLayout {
+  /**
+   * A WebP data URL while the sprite is built, uploaded, or kept inside encrypted metadata.
+   * The server stores the image as a file and returns its HTTP URL instead.
+   */
+  imageUrl: string;
 }
 
 export interface ClearVideoMeta {
@@ -130,6 +142,13 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   isSelf?: boolean;
+}
+
+type SeedRanked = Pick<VideoRecordBase, "seederCount" | "createdAt">;
+
+/** Most seeders first; the newest video wins a tie. */
+export function compareBySeedersThenNewest(a: SeedRanked, b: SeedRanked): number {
+  return b.seederCount - a.seederCount || b.createdAt - a.createdAt;
 }
 
 export function choosePieceSize(fileSize: number): number {

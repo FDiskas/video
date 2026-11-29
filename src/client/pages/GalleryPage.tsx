@@ -1,6 +1,6 @@
 import { Film, Radio, Search, SlidersHorizontal, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { PublicOrUnlistedVideo } from "../../shared/types";
+import { type PublicOrUnlistedVideo, compareBySeedersThenNewest } from "../../shared/types";
 import { VideoCard } from "../components/VideoCard";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -30,7 +30,7 @@ export function GalleryPage({
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [onlineOnly, setOnlineOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<SortMode>("newest");
+  const [sortBy, setSortBy] = useState<SortMode>("seeders");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -45,10 +45,7 @@ export function GalleryPage({
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === "seeders") {
-        const diff = b.seederCount - a.seederCount;
-        return diff !== 0 ? diff : b.createdAt - a.createdAt;
-      }
+      if (sortBy === "seeders") return compareBySeedersThenNewest(a, b);
       if (sortBy === "size") {
         return b.fileSize - a.fileSize;
       }
@@ -57,8 +54,7 @@ export function GalleryPage({
   }, [videos, query, onlineOnly, sortBy, activeSeedIds]);
 
   return (
-    <div className="min-h-[calc(100vh-4rem)]">
-      {/* Editorial broadcast hero */}
+    <div>
       <section className="cinema-grid relative overflow-hidden border-b border-border/70">
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16">
           <div className="max-w-3xl space-y-5">
@@ -126,11 +122,11 @@ export function GalleryPage({
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
                 className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
               >
-                <option value="newest" className="bg-card text-foreground">
-                  {t.sortNewest}
-                </option>
                 <option value="seeders" className="bg-card text-foreground">
                   {t.sortSeeders}
+                </option>
+                <option value="newest" className="bg-card text-foreground">
+                  {t.sortNewest}
                 </option>
                 <option value="size" className="bg-card text-foreground">
                   {t.sortSize}
