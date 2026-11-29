@@ -116,8 +116,16 @@
     "en": "Drop a video file here or click to browse"
   },
   "dropzoneHint": {
-    "lt": "MP4, WebM, MOV, MKV · Neribotas dydis (10 GB, 50 GB+)",
-    "en": "MP4, WebM, MOV, MKV · Unlimited size (10 GB, 50 GB+)"
+    "lt": "MP4, WebM, MOV, MKV · Iki 256 GB",
+    "en": "MP4, WebM, MOV, MKV · Up to 256 GB"
+  },
+  "fileTooLarge": {
+    "lt": "Failas per didelis. Didžiausias leistinas dydis – 256 GB.",
+    "en": "The file is too large. The maximum size is 256 GB."
+  },
+  "hashingPieces": {
+    "lt": "Skaičiuojami gabalų kontroliniai kodai ({percent}%)...",
+    "en": "Computing piece checksums ({percent}%)..."
   },
   "analyzingVideo": {
     "lt": "Analizuojamas failas ir generuojama animuota miniatiūra...",
@@ -180,12 +188,132 @@
     "en": "Encryption password"
   },
   "fieldPasswordPlaceholder": {
-    "lt": "Slaptažodis (min. 4 simboliai)",
-    "en": "Password (min. 4 characters)"
+    "lt": "Slaptažodis (min. 12 simbolių)",
+    "en": "Password (min. 12 characters)"
+  },
+  "unlockPasswordPlaceholder": {
+    "lt": "Slaptažodis",
+    "en": "Password"
+  },
+  "passwordTooWeak": {
+    "lt": "Slaptažodis per silpnas. Naudok bent 12 įvairių simbolių arba spausk „Sugeneruoti“.",
+    "en": "The password is too weak. Use at least 12 varied characters or press “Generate”."
+  },
+  "btnGeneratePassword": {
+    "lt": "Sugeneruoti",
+    "en": "Generate"
+  },
+  "btnShowPassword": {
+    "lt": "Rodyti slaptažodį",
+    "en": "Show password"
+  },
+  "btnHidePassword": {
+    "lt": "Slėpti slaptažodį",
+    "en": "Hide password"
+  },
+  "passwordGeneratedHint": {
+    "lt": "Išsisaugok šį slaptažodį saugioje vietoje. Be jo video atrakinti neįmanoma.",
+    "en": "Save this password in a safe place. Without it, nobody can unlock the video."
   },
   "passwordInfo": {
     "lt": "Slaptažodis tampa AES-256-GCM šifravimo raktu (PBKDF2). Serveris nemato nei pavadinimo, nei miniatiūros, nei turinio.",
     "en": "Password derives an AES-256-GCM key via PBKDF2. The server never sees the title, preview, or video data."
+  },
+  "ipNotice": {
+    "lt": "Kiti šio video dalyviai mato tavo IP adresą – taip veikia P2P ryšys.",
+    "en": "Other peers of this video can see your IP address – this is how P2P works."
+  },
+  "privacyLink": {
+    "lt": "Privatumas ir taisyklės",
+    "en": "Privacy & rules"
+  },
+  "metadataInvalid": {
+    "lt": "Video metaduomenys sugadinti arba nesaugūs.",
+    "en": "The video metadata is broken or unsafe."
+  },
+  "legacyNoHashes": {
+    "lt": "Senas video: gabalų vientisumo patikra negalima.",
+    "en": "Older video: piece integrity cannot be checked."
+  },
+  "relayOnlyLabel": {
+    "lt": "Slėpti mano IP (tik per relay serverį)",
+    "en": "Hide my IP (relay only)"
+  },
+  "relayOnlyHint": {
+    "lt": "Galioja naujiems ryšiams. Perdavimas gali būti lėtesnis.",
+    "en": "Applies to new connections. Transfer can be slower."
+  },
+  "btnReport": {
+    "lt": "Pranešti",
+    "en": "Report"
+  },
+  "reportTitle": {
+    "lt": "Pranešti apie turinį",
+    "en": "Report content"
+  },
+  "reportDesc": {
+    "lt": "Pranešimą peržiūrės serverio administratorius. Neteisėtą turinį pašalinsime kuo greičiau.",
+    "en": "The server administrator will review the report. We remove illegal content as fast as possible."
+  },
+  "reportReasonLabel": {
+    "lt": "Priežastis",
+    "en": "Reason"
+  },
+  "reportReasonIllegal": {
+    "lt": "Neteisėtas turinys",
+    "en": "Illegal content"
+  },
+  "reportReasonCopyright": {
+    "lt": "Autorių teisių pažeidimas",
+    "en": "Copyright infringement"
+  },
+  "reportReasonViolence": {
+    "lt": "Smurtas, neapykanta ar priekabiavimas",
+    "en": "Violence, hate or harassment"
+  },
+  "reportReasonSpam": {
+    "lt": "Šlamštas ar apgaulė",
+    "en": "Spam or fraud"
+  },
+  "reportReasonOther": {
+    "lt": "Kita",
+    "en": "Other"
+  },
+  "reportDetails": {
+    "lt": "Paaiškinimas (nebūtina)",
+    "en": "Details (optional)"
+  },
+  "reportContact": {
+    "lt": "El. paštas atsakymui (nebūtina)",
+    "en": "E-mail for a reply (optional)"
+  },
+  "btnSendReport": {
+    "lt": "Siųsti pranešimą",
+    "en": "Send report"
+  },
+  "reportSent": {
+    "lt": "Ačiū! Pranešimas išsiųstas.",
+    "en": "Thank you! The report was sent."
+  },
+  "reportFailed": {
+    "lt": "Nepavyko išsiųsti pranešimo. Bandyk vėliau.",
+    "en": "Could not send the report. Please try again later."
+  },
+  "btnCancel": {
+    "lt": "Atšaukti",
+    "en": "Cancel"
+  },
+  "privacyNoticeText": {
+    "lt": "Ši svetainė veikia P2P principu: kiti žiūrovai mato tavo IP adresą. Nenaudojame slapukų, analitikos ar reklamos sekiklių.",
+    "en": "This site works peer-to-peer: other viewers can see your IP address. We use no cookies, analytics or ad trackers."
+  },
+  "privacyNoticeMore": {
+    "lt": "Plačiau",
+    "en": "Learn more"
+  },
+  "privacyNoticeDismiss": {
+    "lt": "Supratau",
+    "en": "Got it"
   },
   "btnPublish": {
     "lt": "Pradėti seedinti ir gauti nuorodą",
@@ -212,8 +340,8 @@
     "en": "Copy 1-click link (includes key)"
   },
   "oneClickHint": {
-    "lt": "Raktas įdedamas į #key= URL fragmentą — jis niekada nesiunčiamas į serverį.",
-    "en": "The key lives in the #key= URL fragment and is never sent to the server."
+    "lt": "Nuorodoje yra visas raktas (#key=). Serveris jo negauna, bet kas turi nuorodą, tas mato video. Siųsk ją tik privačiu kanalu.",
+    "en": "The link holds the full key (#key=). The server never gets it, but anyone with the link can watch. Share it only on a private channel."
   },
   "copied": {
     "lt": "Nukopijuota!",
@@ -307,6 +435,26 @@
     "lt": "Išvalyti OPFS talpyklą",
     "en": "Clear OPFS cache"
   },
+  "castToTv": {
+    "lt": "Rodyti per TV",
+    "en": "Cast to TV"
+  },
+  "castingToTv": {
+    "lt": "Rodoma per TV",
+    "en": "Casting to TV"
+  },
+  "castUnavailable": {
+    "lt": "Ši naršyklė negali tiesiogiai nusiųsti video į televizorių. Naudok naršyklės meniu „Transliuoti…“ (Cast) → „Transliuoti skirtuką“ arba ekrano dubliavimą (AirPlay, Miracast). Laikyk šį skirtuką atidarytą.",
+    "en": "This browser cannot send the video to a TV directly. Use the browser menu “Cast…” → “Cast tab”, or screen mirroring (AirPlay, Miracast). Keep this tab open."
+  },
+  "castKeepTabOpen": {
+    "lt": "Video rodomas televizoriuje. Laikyk šį skirtuką atidarytą: video dalys ateina iš kitų dalyvių per šį skirtuką.",
+    "en": "The video plays on your TV. Keep this tab open: the pieces come from peers through this tab."
+  },
+  "streamInitializing": {
+    "lt": "Jungiamasi prie P2P srauto...",
+    "en": "Initializing P2P stream..."
+  },
   "btnDownloadFile": {
     "lt": "Atsisiųsti pilną failą",
     "en": "Download full file"
@@ -392,8 +540,8 @@
     "en": "Pick file"
   },
   "removedSeedExpired": {
-    "lt": "Video „{title}“ pašalintas, nes {days} d. niekas jo nedalino. Jo kopija šioje naršyklėje ištrinta.",
-    "en": "“{title}” was removed because nobody seeded it for {days} days. Its copy in this browser was deleted."
+    "lt": "Video „{title}“ pašalintas: {days} d. niekas jo nedalino arba savininkas {ownerDays} d. nebuvo aktyvus. Jo kopija šioje naršyklėje ištrinta.",
+    "en": "“{title}” was removed: nobody seeded it for {days} days, or its owner was inactive for {ownerDays} days. Its copy in this browser was deleted."
   },
   "removedSeedMissing": {
     "lt": "Video „{title}“ serveryje nebeegzistuoja. Jo kopija šioje naršyklėje ištrinta.",
@@ -431,6 +579,10 @@
     "lt": "Tamsi tema",
     "en": "Dark theme"
   },
+  "languageLabel": {
+    "lt": "Kalba",
+    "en": "Language"
+  },
   "themeLight": {
     "lt": "Šviesi tema",
     "en": "Light theme"
@@ -458,5 +610,9 @@
   "footerSourceCode": {
     "lt": "GitHub",
     "en": "GitHub"
+  },
+  "footerPrivacy": {
+    "lt": "Privatumas ir taisyklės",
+    "en": "Privacy & rules"
   }
 }

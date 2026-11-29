@@ -1,2 +1,4 @@
 - [dokploy-docker-runtime](dokploy-docker-runtime.md) — Dokploy + Dockerfile deploy; Bun runtime bundling needs dev deps; SQLite volume at /app/data. tags: deploy, docker, dokploy, sqlite
-- [video-expiry-and-sprites](video-expiry-and-sprites.md) — 30-day no-seeder expiry, 410 tombstones, sprite files in data/sprites, client auto-forgets gone seeds. tags: expiry, sprite, cleanup, opfs
+- [video-expiry-and-sprites](video-expiry-and-sprites.md) — 30-day no-seeder / 90-day no-owner-ping expiry, 410 tombstones, sprite files, client auto-forgets gone seeds. tags: expiry, owner-ping, sprite, cleanup
+- [p2p-streaming-design](p2p-streaming-design.md) — piece priority + preemption, two-way CANCEL, SW control/rehydrate, WebRTC reconnect rules, metered static TURN, cast to TV limits. tags: p2p, webrtc, sw, priority, turn, cast, tv
+- [security-hardening-decisions](security-hardening-decisions.md) — legacy videos unverified, server-built bundle for CSP, self-hosted fonts route, trusted proxy hops, operator env, relay-only toggle off. tags: security, csp, fonts, privacy, gdpr, turn

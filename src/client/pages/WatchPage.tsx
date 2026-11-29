@@ -4,10 +4,12 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Cast,
   Check,
   Copy,
   Download,
   EyeOff,
+  Flag,
   FolderUp,
   Globe,
   HardDrive,
@@ -15,12 +17,17 @@ import {
   Lock,
   MessageSquare,
   Radio,
+  ShieldAlert,
   Trash2,
   Users,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import type { ClearVideoMeta, VideoRecord } from "../../shared/types";
+import type { ClearVideoMeta, EncryptedVideoRecord, VideoRecord } from "../../shared/types";
+import { parseClearMeta } from "../../shared/video-validation";
 import { P2PChat } from "../components/P2PChat";
+import { ReportDialog } from "../components/ReportDialog";
+import { StreamVideo } from "../components/StreamVideo";
+import { ToolbarAction } from "../components/ToolbarAction";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -29,6 +36,7 @@ import { Switch } from "../components/ui/switch";
 import { useI18n } from "../i18n/context";
 import { withParams } from "../i18n/translate";
 import {
+  type EncryptionContext,
   decryptMetadata,
   deriveKeyFromPassword,
   exportKeyToBase64Url,
@@ -36,12 +44,10 @@ import {
   importKeyFromBase64Url,
 } from "../lib/crypto";
 import { computeFileFingerprint } from "../lib/fingerprint";
-import {
-  type EncryptionContext,
-  type SwarmTelemetry,
-  VideoSwarmSession,
-  swarmManager,
-} from "../lib/p2p-engine";
+import { getIceConfig, isRelayOnlyPreferred, setRelayOnlyPreferred } from "../lib/network-privacy";
+import { type SwarmTelemetry, VideoSwarmSession, swarmManager } from "../lib/p2p-engine";
+import { fetchPieceHashes } from "../lib/piece-hashes";
+import { useRemotePlayback } from "../lib/remote-playback";
 import { forgetSeed } from "../lib/seed-resume";
 import { type SavedSeedRecord, getSeedRecord } from "../lib/seed-store";
 import { isServiceWorkerSupported } from "../lib/sw-bridge";
@@ -58,6 +64,47 @@ function parseKeyFromHash(): string | null {
   if (!hash) return null;
   const params = new URLSearchParams(hash);
   return params.get("key");
+}
+
+/** Decrypts and checks the metadata; the server could not check it, so it may be hostile. */
+async function openEncryptedMeta(
+  key: CryptoKey,
+  record: EncryptedVideoRecord,
+): Promise<ClearVideoMeta> {
+  const meta = parseClearMeta(
+    await decryptMetadata(key, record.encryptedMeta, record.encryptedMetaIv),
+  );
+  if (!meta) throw new InvalidMetadataError();
+  return meta;
+}
+
+class InvalidMetadataError extends Error {
+  constructor() {
+    super("Invalid video metadata");
+  }
+}
+
+function useRelayOnlySetting(): {
+  available: boolean;
+  enabled: boolean;
+  toggle: (on: boolean) => void;
+} {
+  const [available, setAvailable] = useState(false);
+  const [enabled, setEnabled] = useState(isRelayOnlyPreferred);
+  useEffect(() => {
+    let cancelled = false;
+    void getIceConfig().then((config) => {
+      if (!cancelled) setAvailable(config.relayOnlyAllowed);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const toggle = (on: boolean) => {
+    setRelayOnlyPreferred(on);
+    setEnabled(on);
+  };
+  return { available, enabled, toggle };
 }
 
 export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
@@ -87,6 +134,14 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   );
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
+  const [pieceHashes, setPieceHashes] = useState<Uint8Array | null>(null);
+  const [metadataInvalid, setMetadataInvalid] = useState(false);
+  const relayOnly = useRelayOnlySetting();
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const remotePlayback = useRemotePlayback(videoElement);
+  const [castUnavailable, setCastUnavailable] = useState(false);
+  const isCasting = remotePlayback.state === "connected";
 
   // 1. Load metadata from Bun server + local seed info from IndexedDB
   useEffect(() => {
@@ -99,6 +154,8 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     setKeyBase64Url(null);
     setUnlockError(null);
     setStreamUrl(null);
+    setPieceHashes(null);
+    setMetadataInvalid(false);
 
     (async () => {
       try {
@@ -118,6 +175,12 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
 
         const json = (await res.json()) as { video: VideoRecord };
         const rec = json.video;
+        if (rec.hasPieceHashes) {
+          const hashes = await fetchPieceHashes(rec.id, rec.pieceCount);
+          if (cancelled) return;
+          if (!hashes) throw new Error("Piece hashes are missing");
+          setPieceHashes(hashes);
+        }
         setRecord(rec);
 
         if (rec.visibility !== "encrypted") {
@@ -137,14 +200,15 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
           if (candidateKeyB64) {
             try {
               const key = await importKeyFromBase64Url(candidateKeyB64);
-              const decrypted = await decryptMetadata(key, rec.encryptedMeta, rec.encryptedMetaIv);
+              const decrypted = await openEncryptedMeta(key, rec);
               if (!cancelled) {
                 setMeta(decrypted);
                 setEncryptionCtx({ key, salt: fromBase64Url(rec.salt) });
                 setKeyBase64Url(candidateKeyB64);
               }
-            } catch {
-              // Invalid hash key; user will see password prompt
+            } catch (err) {
+              if (err instanceof InvalidMetadataError && !cancelled) setMetadataInvalid(true);
+              // Otherwise the key is wrong; the user sees the password prompt.
             }
           }
         }
@@ -164,6 +228,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   useEffect(() => {
     if (!record || !meta) return;
     if (record.visibility === "encrypted" && !encryptionCtx) return;
+    if (record.hasPieceHashes && !pieceHashes) return;
 
     let cancelled = false;
     let activeSession: VideoSwarmSession | null = null;
@@ -184,6 +249,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         fileName: meta.fileName,
         mimeType: meta.mimeType,
         encryption: encryptionCtx,
+        pieceHashes,
       });
       swarmManager.register(activeSession);
       createdHere = true;
@@ -216,7 +282,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         swarmManager.stop(record.id);
       }
     };
-  }, [record, meta, encryptionCtx]);
+  }, [record, meta, encryptionCtx, pieceHashes]);
 
   const handleUnlock = async (e: FormEvent) => {
     e.preventDefault();
@@ -227,13 +293,13 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     try {
       const saltBytes = fromBase64Url(record.salt);
       const key = await deriveKeyFromPassword(passwordInput, saltBytes);
-      const decrypted = await decryptMetadata(key, record.encryptedMeta, record.encryptedMetaIv);
+      const decrypted = await openEncryptedMeta(key, record);
       const exportedKey = await exportKeyToBase64Url(key);
       setEncryptionCtx({ key, salt: saltBytes });
       setKeyBase64Url(exportedKey);
       setMeta(decrypted);
-    } catch {
-      setUnlockError(t.wrongPassword);
+    } catch (err) {
+      setUnlockError(err instanceof InvalidMetadataError ? t.metadataInvalid : t.wrongPassword);
     } finally {
       setUnlocking(false);
     }
@@ -269,6 +335,10 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     } finally {
       setDownloadProgress(null);
     }
+  };
+
+  const handleCast = async () => {
+    setCastUnavailable(!(await remotePlayback.openPicker()));
   };
 
   const handleDelete = async () => {
@@ -326,12 +396,12 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
                 type="password"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder={t.fieldPasswordPlaceholder}
+                placeholder={t.unlockPasswordPlaceholder}
                 autoFocus
               />
-              {unlockError && (
+              {(unlockError || metadataInvalid) && (
                 <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                  {unlockError}
+                  {unlockError ?? t.metadataInvalid}
                 </p>
               )}
               <div className="flex items-center justify-between font-mono text-xs text-muted-foreground">
@@ -356,6 +426,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     telemetry.trackerSeeders === 0 &&
     !telemetry.isLocalSeeder &&
     telemetry.completedPieces < telemetry.pieceCount;
+  const canClearCache = telemetry && !telemetry.isLocalSeeder && telemetry.cachedBytes > 0;
   const completedPct = telemetry
     ? Math.round((telemetry.completedPieces / Math.max(1, telemetry.pieceCount)) * 100)
     : 0;
@@ -363,55 +434,79 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" onClick={onBack}>
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2 sm:ml-0">
           <ArrowLeft className="size-4" />
           {t.backToGallery}
         </Button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
+        <div className="flex items-center gap-1 sm:gap-2">
+          <ToolbarAction
             variant={isChatOpen ? "secondary" : "outline"}
-            size="sm"
             aria-pressed={isChatOpen}
             onClick={() => setIsChatOpen((open) => !open)}
-          >
-            <MessageSquare className="size-3.5" />
-            {t.chatTitle}
-          </Button>
+            icon={<MessageSquare className="size-3.5" />}
+            label={t.chatTitle}
+          />
 
-          <Button variant="outline" size="sm" onClick={() => void handleCopy("share")}>
-            {copiedField === "share" ? (
-              <Check className="size-3.5 text-emerald-500" />
-            ) : (
-              <Copy className="size-3.5" />
-            )}
-            {copiedField === "share" ? t.copied : t.copyShareLink}
-          </Button>
+          {videoElement && (
+            <ToolbarAction
+              variant={isCasting ? "secondary" : "outline"}
+              aria-pressed={isCasting}
+              onClick={() => void handleCast()}
+              icon={<Cast className={isCasting ? "size-3.5 text-primary" : "size-3.5"} />}
+              label={isCasting ? t.castingToTv : t.castToTv}
+            />
+          )}
 
-          {record.visibility === "encrypted" && keyBase64Url && (
-            <Button variant="secondary" size="sm" onClick={() => void handleCopy("oneclick")}>
-              {copiedField === "oneclick" ? (
+          <ToolbarAction
+            variant="outline"
+            onClick={() => void handleCopy("share")}
+            icon={
+              copiedField === "share" ? (
                 <Check className="size-3.5 text-emerald-500" />
               ) : (
-                <KeyRound className="size-3.5 text-rose-400" />
-              )}
-              {copiedField === "oneclick" ? t.copied : "1-click #key"}
-            </Button>
+                <Copy className="size-3.5" />
+              )
+            }
+            label={copiedField === "share" ? t.copied : t.copyShareLink}
+          />
+
+          {record.visibility === "encrypted" && keyBase64Url && (
+            <ToolbarAction
+              variant="secondary"
+              onClick={() => void handleCopy("oneclick")}
+              icon={
+                copiedField === "oneclick" ? (
+                  <Check className="size-3.5 text-emerald-500" />
+                ) : (
+                  <KeyRound className="size-3.5 text-rose-400" />
+                )
+              }
+              label={copiedField === "oneclick" ? t.copied : "1-click #key"}
+            />
           )}
 
           {savedSeed?.ownerToken && (
-            <Button
+            <ToolbarAction
               variant="ghost"
-              size="sm"
               className="text-muted-foreground hover:text-destructive"
               onClick={() => void handleDelete()}
-            >
-              <Trash2 className="size-3.5" />
-              {t.btnDeleteVideo}
-            </Button>
+              icon={<Trash2 className="size-3.5" />}
+              label={t.btnDeleteVideo}
+            />
           )}
+
+          <ToolbarAction
+            variant="ghost"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => setIsReportOpen(true)}
+            icon={<Flag className="size-3.5" />}
+            label={t.btnReport}
+          />
         </div>
       </div>
+
+      <ReportDialog videoId={record.id} open={isReportOpen} onOpenChange={setIsReportOpen} />
 
       <div className="grid gap-6 lg:grid-cols-12">
         <div className={`space-y-4 ${isChatOpen ? "lg:col-span-8" : "lg:col-span-12"}`}>
@@ -424,17 +519,56 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
           {/* Video stage */}
           <div className="relative overflow-hidden rounded-2xl border border-border bg-black shadow-2xl">
             {streamUrl ? (
-              <video
-                key={streamUrl}
-                src={streamUrl}
-                controls
-                playsInline
-                preload="metadata"
-                className="aspect-video w-full bg-black"
-              />
+              <StreamVideo key={streamUrl} src={streamUrl} onElementChange={setVideoElement} />
             ) : (
               <div className="flex aspect-video w-full items-center justify-center text-sm text-muted-foreground">
-                Initializing P2P stream...
+                {t.streamInitializing}
+              </div>
+            )}
+          </div>
+
+          {isCasting ? (
+            <p className="flex items-start gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3.5 py-2.5 text-xs text-foreground">
+              <Cast className="mt-px size-3.5 shrink-0 text-primary" />
+              {t.castKeepTabOpen}
+            </p>
+          ) : (
+            castUnavailable && (
+              <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300">
+                <Cast className="mt-px size-3.5 shrink-0" />
+                {t.castUnavailable}
+              </p>
+            )
+          )}
+
+          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-secondary/20 px-3.5 py-2.5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-start gap-1.5">
+              <ShieldAlert className="mt-px size-3.5 shrink-0" />
+              <span>
+                {t.ipNotice}{" "}
+                {!record.hasPieceHashes && (
+                  <span className="text-amber-400">{t.legacyNoHashes} </span>
+                )}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {t.privacyLink}
+                </a>
+              </span>
+            </p>
+            {relayOnly.available && (
+              <div className="flex shrink-0 items-center gap-2" title={t.relayOnlyHint}>
+                <Switch
+                  id="toggle-relay-only"
+                  checked={relayOnly.enabled}
+                  onCheckedChange={relayOnly.toggle}
+                />
+                <label htmlFor="toggle-relay-only" className="cursor-pointer">
+                  {t.relayOnlyLabel}
+                </label>
               </div>
             )}
           </div>
@@ -579,28 +713,15 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
                     {t.telemetryTitle}
                   </CardTitle>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Switch
-                        id="toggle-seeding"
-                        checked={telemetry.seedingEnabled}
-                        onCheckedChange={(checked) => session?.setSeedingEnabled(checked)}
-                      />
-                      <label htmlFor="toggle-seeding" className="cursor-pointer">
-                        {t.toggleSeeding}
-                      </label>
-                    </div>
-
-                    {!telemetry.isLocalSeeder && telemetry.cachedBytes > 0 && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void session?.clearOpfsCache()}
-                      >
-                        <Trash2 className="size-3.5" />
-                        {t.btnClearCache}
-                      </Button>
-                    )}
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Switch
+                      id="toggle-seeding"
+                      checked={telemetry.seedingEnabled}
+                      onCheckedChange={(checked) => session?.setSeedingEnabled(checked)}
+                    />
+                    <label htmlFor="toggle-seeding" className="cursor-pointer">
+                      {t.toggleSeeding}
+                    </label>
                   </div>
                 </div>
               </CardHeader>
@@ -647,14 +768,29 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
                     </div>
                   </div>
 
-                  <div className="col-span-2 rounded-lg border border-border bg-secondary/30 p-3 sm:col-span-1">
-                    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <HardDrive className="size-3 text-amber-400" />
-                      {t.telemetryCached}
+                  <div className="col-span-2 flex items-start justify-between gap-2 rounded-lg border border-border bg-secondary/30 p-3 sm:col-span-1">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <HardDrive className="size-3 text-amber-400" />
+                        {t.telemetryCached}
+                      </div>
+                      <div className="mt-1 font-mono text-sm font-semibold">
+                        {formatBytes(telemetry.cachedBytes)}
+                      </div>
                     </div>
-                    <div className="mt-1 font-mono text-sm font-semibold">
-                      {formatBytes(telemetry.cachedBytes)}
-                    </div>
+
+                    {canClearCache && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        title={t.btnClearCache}
+                        aria-label={t.btnClearCache}
+                        className="-mr-1.5 -mt-1.5 size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                        onClick={() => void session?.clearOpfsCache()}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
 
@@ -666,7 +802,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
                       {telemetry.completedPieces} / {telemetry.pieceCount} ({completedPct}%)
                     </span>
                   </div>
-                  <div className="flex h-3 w-full gap-[1px] overflow-hidden rounded-md bg-secondary p-0.5">
+                  <div className="flex h-3 w-full gap-px overflow-hidden rounded-md bg-secondary p-0.5">
                     {telemetry.pieceMap.map((ratio, idx) => (
                       <div
                         key={idx}

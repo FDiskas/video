@@ -6,14 +6,5 @@
     "name": "Vytenis Kuciauskas"
   },
   "license": "MIT",
-  "keywords": [
-    "typescript",
-    "clean-code",
-    "nextjs",
-    "memory",
-    "frontend",
-    "ddd",
-    "adr",
-    "planning"
-  ]
+  "keywords": ["typescript", "clean-code", "nextjs", "memory", "frontend", "ddd", "adr", "planning"]
 }

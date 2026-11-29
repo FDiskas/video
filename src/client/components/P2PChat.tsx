@@ -10,6 +10,8 @@ import { Input } from "./ui/input";
 const NICK_KEY = "video.chatNick";
 const NICK_SUFFIX_MIN = 1000;
 const NICK_SUFFIX_RANGE = 9000;
+/** Nicknames are free text, so a short tag of the connection id shows who really sent a message. */
+const PEER_TAG_LENGTH = 4;
 
 function getInitialNick(): string {
   try {
@@ -117,6 +119,11 @@ export function P2PChat({ session, connectedPeers, isEncrypted }: P2PChatProps) 
                 <span className={m.isSelf ? "text-primary font-semibold" : "font-semibold"}>
                   {m.nickname}
                 </span>
+                {!m.isSelf && (
+                  <span className="opacity-60" title={m.peerId}>
+                    #{m.peerId.slice(-PEER_TAG_LENGTH)}
+                  </span>
+                )}
                 <span>
                   {new Date(m.timestamp).toLocaleTimeString([], {
                     hour: "2-digit",

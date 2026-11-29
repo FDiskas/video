@@ -3,14 +3,18 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Eye,
   EyeOff,
   FileVideo,
   Globe,
   KeyRound,
   Lock,
+  ShieldAlert,
   Upload,
+  Wand2,
 } from "lucide-react";
 import { type DragEvent, useState } from "react";
+import { uploadMimeTypeOf } from "../../shared/media";
 import {
   type ClearVideoMeta,
   type CreateVideoPayload,
@@ -20,17 +24,24 @@ import {
   choosePieceSize,
   computePieceCount,
 } from "../../shared/types";
+import { MAX_FILE_SIZE } from "../../shared/video-limits";
 import { useI18n } from "../i18n/context";
+import { withParams } from "../i18n/translate";
 import {
+  type EncryptionContext,
   deriveKeyFromPassword,
+  deriveRoomToken,
   encryptMetadata,
   exportKeyToBase64Url,
   generateOwnerToken,
+  generateStrongPassword,
   randomBytes,
   sha256Hex,
   toBase64Url,
 } from "../lib/crypto";
 import { computeFileFingerprint } from "../lib/fingerprint";
+import { isStrongEnoughPassword } from "../lib/password-policy";
+import { computePieceHashes } from "../lib/piece-hashes";
 import { startNewSeed } from "../lib/seed-resume";
 import { getDroppedFileHandle, pickVideoFile } from "../lib/seed-store";
 import { type AnalyzedVideo, analyzeVideoAndBuildSprite } from "../lib/sprite";
@@ -78,8 +89,11 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
   const [posterIndex, setPosterIndex] = useState(0);
   const [visibility, setVisibility] = useState<VideoVisibility>("public");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordGenerated, setPasswordGenerated] = useState(false);
 
   const [publishing, setPublishing] = useState(false);
+  const [hashProgress, setHashProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [published, setPublished] = useState<PublishedResult | null>(null);
   const [copiedField, setCopiedField] = useState<"share" | "oneclick" | null>(null);
@@ -96,7 +110,10 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     setPosterIndex(0);
     setVisibility("public");
     setPassword("");
+    setShowPassword(false);
+    setPasswordGenerated(false);
     setPublishing(false);
+    setHashProgress(null);
     setError(null);
     setPublished(null);
     setCopiedField(null);
@@ -147,14 +164,25 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     }
   };
 
+  const handleGeneratePassword = () => {
+    setPassword(generateStrongPassword());
+    setShowPassword(true);
+    setPasswordGenerated(true);
+  };
+
+  /** Returns an error message, or null when the form can be published. */
+  const validateForm = (selected: File): string | null => {
+    if (selected.size > MAX_FILE_SIZE) return t.fileTooLarge;
+    if (!title.trim()) return t.fieldTitlePlaceholder;
+    if (visibility === "encrypted" && !isStrongEnoughPassword(password)) return t.passwordTooWeak;
+    return null;
+  };
+
   const handlePublish = async () => {
     if (!file || !fingerprint) return;
-    if (!title.trim()) {
-      setError(t.fieldTitlePlaceholder);
-      return;
-    }
-    if (visibility === "encrypted" && password.length < 4) {
-      setError(t.fieldPasswordPlaceholder);
+    const formError = validateForm(file);
+    if (formError) {
+      setError(formError);
       return;
     }
 
@@ -175,43 +203,56 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
         title: title.trim(),
         description: description.trim(),
         fileName: file.name,
-        mimeType: file.type || "video/mp4",
+        mimeType: uploadMimeTypeOf(file.type),
         duration: analyzed?.duration ?? 0,
         width: analyzed?.width ?? 0,
         height: analyzed?.height ?? 0,
         sprite: spriteWithPoster,
       };
 
+      const saltBytes = visibility === "encrypted" ? randomBytes(16) : null;
+      const encryption: EncryptionContext | null = saltBytes
+        ? { key: await deriveKeyFromPassword(password, saltBytes), salt: saltBytes }
+        : null;
+
+      setHashProgress(0);
+      const pieceHashes = toBase64Url(
+        await computePieceHashes({
+          file,
+          fileSize: file.size,
+          pieceSize,
+          pieceCount,
+          encryption,
+          onProgress: setHashProgress,
+        }),
+      );
+      setHashProgress(null);
+
+      const layout = {
+        fileSize: file.size,
+        pieceSize,
+        pieceCount,
+        fingerprint,
+        ownerTokenHash,
+        pieceHashes,
+      };
       let payload: CreateVideoPayload;
-      let saltBytes: Uint8Array<ArrayBuffer> | null = null;
       let keyBase64Url: string | undefined;
 
-      if (visibility === "encrypted") {
-        saltBytes = randomBytes(16);
-        const encryptionKey = await deriveKeyFromPassword(password, saltBytes);
-        keyBase64Url = await exportKeyToBase64Url(encryptionKey);
-        const enc = await encryptMetadata(encryptionKey, clearMeta);
+      if (encryption && saltBytes) {
+        const salt = toBase64Url(saltBytes);
+        keyBase64Url = await exportKeyToBase64Url(encryption.key);
+        const enc = await encryptMetadata(encryption.key, clearMeta);
         payload = {
           visibility: "encrypted",
-          fileSize: file.size,
-          pieceSize,
-          pieceCount,
-          fingerprint,
-          ownerTokenHash,
-          salt: toBase64Url(saltBytes),
+          ...layout,
+          salt,
           encryptedMeta: enc.encryptedMeta,
           encryptedMetaIv: enc.encryptedMetaIv,
+          roomVerifier: await sha256Hex(await deriveRoomToken(encryption.key, salt)),
         };
       } else {
-        payload = {
-          visibility,
-          fileSize: file.size,
-          pieceSize,
-          pieceCount,
-          fingerprint,
-          ownerTokenHash,
-          ...clearMeta,
-        };
+        payload = { visibility, ...layout, ...clearMeta };
       }
 
       const res = await fetch("/api/videos", {
@@ -256,8 +297,16 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setPublishing(false);
+      setHashProgress(null);
     }
   };
+
+  const publishLabel =
+    hashProgress !== null
+      ? withParams(t.hashingPieces, { percent: hashProgress })
+      : publishing
+        ? t.btnPublishing
+        : t.btnPublish;
 
   const copyText = async (text: string, field: "share" | "oneclick") => {
     await navigator.clipboard.writeText(text);
@@ -559,17 +608,56 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                   <Lock className="size-3.5" />
                   {t.fieldPassword}
                 </label>
-                <Input
-                  id="upload-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t.fieldPasswordPlaceholder}
-                  autoComplete="new-password"
-                />
+                <div className="flex gap-2">
+                  <Input
+                    id="upload-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setPasswordGenerated(false);
+                    }}
+                    placeholder={t.fieldPasswordPlaceholder}
+                    autoComplete="new-password"
+                    className="font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={showPassword ? t.btnHidePassword : t.btnShowPassword}
+                    onClick={() => setShowPassword((shown) => !shown)}
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={handleGeneratePassword}>
+                    <Wand2 className="size-4" />
+                    {t.btnGeneratePassword}
+                  </Button>
+                </div>
+                {passwordGenerated && (
+                  <p className="text-[11px] font-medium text-amber-400">
+                    {t.passwordGeneratedHint}
+                  </p>
+                )}
                 <p className="text-[11px] text-muted-foreground">{t.passwordInfo}</p>
               </div>
             )}
+
+            <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+              <ShieldAlert className="mt-px size-3.5 shrink-0" />
+              <span>
+                {t.ipNotice}{" "}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {t.privacyLink}
+                </a>
+              </span>
+            </p>
 
             {error && (
               <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -582,7 +670,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                 {t.btnRemoveSeed}
               </Button>
               <Button onClick={() => void handlePublish()} disabled={analyzing || publishing}>
-                {publishing ? t.btnPublishing : t.btnPublish}
+                {publishLabel}
               </Button>
             </div>
           </div>

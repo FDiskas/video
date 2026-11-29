@@ -5,8 +5,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/server/index.ts",
-    "start": "NODE_ENV=production bun src/server/index.ts",
+    "dev": "NODE_ENV=development bun --hot src/server/index.ts",
+    "start": "bun src/server/index.ts",
     "build:sw": "bun build src/sw/stream-sw.ts --outfile public/sw.js --target browser --minify",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
@@ -14,6 +14,9 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@fontsource/barlow": "5",
+    "@fontsource/barlow-semi-condensed": "5",
+    "@fontsource/jetbrains-mono": "5",
     "@radix-ui/react-dialog": "^1.1.14",
     "@radix-ui/react-progress": "^1.1.7",
     "@radix-ui/react-scroll-area": "^1.2.9",

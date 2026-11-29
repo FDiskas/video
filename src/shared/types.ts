@@ -5,6 +5,12 @@ export const SPRITE_DATA_URL_PREFIX = "data:image/webp;base64,";
 /** The server deletes a video after this many days with no seeder. */
 export const VIDEO_TTL_DAYS = 30;
 
+/** The server deletes a video after this many days without a sign of life from its owner. */
+export const OWNER_TTL_DAYS = 90;
+
+/** Content reports are deleted after this many days (data minimisation). */
+export const REPORT_TTL_DAYS = 180;
+
 export interface SpriteLayout {
   frameCount: number;
   columns: number;
@@ -43,6 +49,8 @@ export interface VideoRecordBase {
   createdAt: number;
   seederCount: number;
   peerCount: number;
+  /** False only for videos published before per-piece hashes existed. */
+  hasPieceHashes: boolean;
 }
 
 export interface PublicOrUnlistedVideo extends VideoRecordBase {
@@ -73,6 +81,8 @@ export interface CreateVideoPayload {
   pieceCount: number;
   fingerprint: string;
   ownerTokenHash: string;
+  /** Base64url of one SHA-256 digest per piece, over the bytes that peers send. */
+  pieceHashes?: string;
   // For public / unlisted
   title?: string;
   description?: string;
@@ -86,17 +96,35 @@ export interface CreateVideoPayload {
   salt?: string;
   encryptedMeta?: string;
   encryptedMetaIv?: string;
+  /** SHA-256 hex of the room token, so only key holders can join the swarm room. */
+  roomVerifier?: string;
 }
 
 export interface IceConfigResponse {
   iceServers: RTCIceServer[];
+  /** True when TURN is configured and the operator offers the "relay only" (hide my IP) mode. */
+  relayOnlyAllowed: boolean;
+}
+
+export interface SiteInfoResponse {
+  operatorName: string | null;
+  operatorEmail: string | null;
+}
+
+export const REPORT_REASONS = ["illegal", "copyright", "violence", "spam", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export interface ReportPayload {
+  reason: ReportReason;
+  details?: string;
+  contact?: string;
 }
 
 // WebSocket signaling & swarm tracker protocol
 export type ClientWsMessage =
   | { type: "subscribe-gallery" }
   | { type: "unsubscribe-gallery" }
-  | { type: "join-room"; videoId: string; peerId: string; isSeeder: boolean }
+  | { type: "join-room"; videoId: string; peerId: string; isSeeder: boolean; roomToken?: string }
   | { type: "update-role"; videoId: string; isSeeder: boolean }
   | { type: "leave-room"; videoId: string }
   | {
@@ -117,13 +145,20 @@ export interface RoomPeerInfo {
   isSeeder: boolean;
 }
 
+export type ServerErrorCode =
+  | "invalid-message"
+  | "rate-limited"
+  | "unknown-video"
+  | "room-auth"
+  | "too-many-rooms";
+
 export type ServerWsMessage =
   | { type: "pong" }
   | { type: "gallery-stats"; stats: Record<string, { seeders: number; peers: number }> }
   | { type: "video-stats"; videoId: string; seeders: number; peers: number }
   | { type: "video-created"; video: PublicOrUnlistedVideo }
   | { type: "video-deleted"; videoId: string }
-  | { type: "room-peers"; videoId: string; peers: RoomPeerInfo[] }
+  | { type: "room-peers"; videoId: string; selfPeerId: string; peers: RoomPeerInfo[] }
   | { type: "peer-joined"; videoId: string; peer: RoomPeerInfo }
   | { type: "peer-updated"; videoId: string; peer: RoomPeerInfo }
   | { type: "peer-left"; videoId: string; peerId: string }
@@ -133,7 +168,7 @@ export type ServerWsMessage =
       fromPeerId: string;
       data: SignalPayload;
     }
-  | { type: "error"; message: string };
+  | { type: "error"; code: ServerErrorCode; videoId?: string };
 
 export interface ChatMessage {
   id: string;
@@ -151,12 +186,14 @@ export function compareBySeedersThenNewest(a: SeedRanked, b: SeedRanked): number
   return b.seederCount - a.seederCount || b.createdAt - a.createdAt;
 }
 
+const MIB = 1024 * 1024;
+
 export function choosePieceSize(fileSize: number): number {
-  const MB = 1024 * 1024;
-  if (fileSize < 500 * MB) return 256 * 1024; // 256 KB
-  if (fileSize < 2048 * MB) return 512 * 1024; // 512 KB
-  if (fileSize < 10240 * MB) return 1024 * 1024; // 1 MB
-  return 2 * 1024 * 1024; // 2 MB
+  if (fileSize < 500 * MIB) return 256 * 1024;
+  if (fileSize < 2048 * MIB) return 512 * 1024;
+  if (fileSize < 10240 * MIB) return MIB;
+  if (fileSize < 102400 * MIB) return 2 * MIB;
+  return 4 * MIB;
 }
 
 export function computePieceCount(fileSize: number, pieceSize: number): number {

@@ -11,10 +11,12 @@ RUN bun test
 FROM oven/bun:1.4-alpine
 RUN apk add --no-cache tini
 WORKDIR /app
+# TRUST_PROXY_HOPS=1: Dokploy/Traefik is the one proxy in front of the container.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
-    DB_PATH=/app/data/video.sqlite
+    DB_PATH=/app/data/video.sqlite \
+    TRUST_PROXY_HOPS=1
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json /app/bunfig.toml /app/tsconfig.json ./
 COPY --from=build /app/src ./src

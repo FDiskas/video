@@ -12,6 +12,10 @@ class TrackerWsClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
 
+  get isOpen(): boolean {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+
   connect(): void {
     if (
       this.ws &&
@@ -85,7 +89,7 @@ class TrackerWsClient {
   }
 
   send(msg: ClientWsMessage): void {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.ws && this.isOpen) {
       this.ws.send(JSON.stringify(msg));
     } else {
       if (msg.type !== "ping") {

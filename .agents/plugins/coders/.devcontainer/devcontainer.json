@@ -7,13 +7,9 @@
   // See https://github.com/bare-devcontainer/templates#pinning-images-to-a-digest
   "image": "ghcr.io/bare-devcontainer/pnpm:12-trixie",
   "remoteUser": "dev",
-  "runArgs": [
-    "--cap-drop=ALL"
-  ],
+  "runArgs": ["--cap-drop=ALL"],
   // Remove "no-new-privileges" if users need to gain elevated privileges inside the container (e.g., su, sudo).
-  "securityOpt": [
-    "no-new-privileges"
-  ],
+  "securityOpt": ["no-new-privileges"],
   "init": true,
   // If you use VS Code, uncomment the following to open $EDITOR/$VISUAL/$GIT_EDITOR (e.g. `git commit`) in a VS Code tab:
   // "remoteEnv": {
@@ -53,10 +49,7 @@
         // and the Copilot agent host and runtime would use about 235 MB of RAM.
         "chat.disableAIFeatures": true
       },
-      "extensions": [
-        "Anthropic.claude-code",
-        "shyykoserhiy.git-autoconfig"
-      ]
+      "extensions": ["Anthropic.claude-code", "shyykoserhiy.git-autoconfig"]
     }
   },
   "features": {

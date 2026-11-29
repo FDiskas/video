@@ -3,23 +3,30 @@ import type { PublicOrUnlistedVideo, ServerWsMessage } from "../shared/types";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { MySeedsDrawer } from "./components/MySeedsDrawer";
+import { PrivacyNotice } from "./components/PrivacyNotice";
 import { RemovedSeedsNotice } from "./components/RemovedSeedsNotice";
 import { SeedResumeBanner } from "./components/SeedResumeBanner";
 import { UploadDialog } from "./components/UploadDialog";
 import { I18nProvider } from "./i18n/context";
+import { startOwnerHeartbeat } from "./lib/owner-heartbeat";
 import { swarmManager } from "./lib/p2p-engine";
 import { ensureServiceWorker } from "./lib/sw-bridge";
 import { trackerWs } from "./lib/ws-client";
 import { GalleryPage } from "./pages/GalleryPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import { WatchPage } from "./pages/WatchPage";
 
 const THEME_KEY = "video.theme";
+const PRIVACY_PATH = "/privacy";
 
 type Theme = "dark" | "light";
 
-function getVideoIdFromPath(pathname: string): string | null {
+type Route = { page: "gallery" } | { page: "watch"; videoId: string } | { page: "privacy" };
+
+function routeFromPath(pathname: string): Route {
+  if (pathname === PRIVACY_PATH) return { page: "privacy" };
   const match = /^\/v\/([^/]+)$/.exec(pathname);
-  return match ? decodeURIComponent(match[1]) : null;
+  return match ? { page: "watch", videoId: decodeURIComponent(match[1]) } : { page: "gallery" };
 }
 
 function getInitialTheme(): Theme {
@@ -34,14 +41,13 @@ function getInitialTheme(): Theme {
 
 function VideoAppInner() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
-  const [activeVideoId, setActiveVideoId] = useState<string | null>(() =>
-    getVideoIdFromPath(window.location.pathname),
-  );
+  const [route, setRoute] = useState<Route>(() => routeFromPath(window.location.pathname));
   const [videos, setVideos] = useState<PublicOrUnlistedVideo[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(true);
   const [activeSeedIds, setActiveSeedIds] = useState<string[]>(swarmManager.listActiveIds());
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mySeedsOpen, setMySeedsOpen] = useState(false);
+  const activeVideoId = route.page === "watch" ? route.videoId : null;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -55,6 +61,7 @@ function VideoAppInner() {
 
   useEffect(() => {
     void ensureServiceWorker();
+    startOwnerHeartbeat();
   }, []);
 
   useEffect(() => {
@@ -65,7 +72,7 @@ function VideoAppInner() {
 
   useEffect(() => {
     const onPopState = () => {
-      setActiveVideoId(getVideoIdFromPath(window.location.pathname));
+      setRoute(routeFromPath(window.location.pathname));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -76,7 +83,7 @@ function VideoAppInner() {
       window.history.pushState({}, "", path);
     }
     const cleanPath = path.split("#")[0];
-    setActiveVideoId(getVideoIdFromPath(cleanPath));
+    setRoute(routeFromPath(cleanPath));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -146,6 +153,8 @@ function VideoAppInner() {
     };
   }, []);
 
+  const openPrivacy = () => navigate(PRIVACY_PATH);
+
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Header
@@ -157,17 +166,20 @@ function VideoAppInner() {
         onOpenMySeeds={() => setMySeedsOpen(true)}
       />
 
+      {route.page !== "privacy" && <PrivacyNotice onOpenPrivacy={openPrivacy} />}
       <RemovedSeedsNotice />
       <SeedResumeBanner />
 
       <main className="flex-1">
-        {activeVideoId ? (
+        {route.page === "watch" && (
           <WatchPage
-            videoId={activeVideoId}
+            videoId={route.videoId}
             onBack={() => navigate("/")}
             onDeleted={handleVideoDeleted}
           />
-        ) : (
+        )}
+        {route.page === "privacy" && <PrivacyPage onBack={() => navigate("/")} />}
+        {route.page === "gallery" && (
           <GalleryPage
             videos={videos}
             loading={loadingGallery}
@@ -179,7 +191,7 @@ function VideoAppInner() {
         )}
       </main>
 
-      <Footer />
+      <Footer onOpenPrivacy={openPrivacy} />
 
       <UploadDialog
         open={uploadOpen}

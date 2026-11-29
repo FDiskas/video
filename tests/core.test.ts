@@ -14,7 +14,8 @@ import {
 } from "../src/client/lib/crypto";
 import { computeFileFingerprint } from "../src/client/lib/fingerprint";
 import { VideoDatabase } from "../src/server/db";
-import { SlidingWindowRateLimiter, validateCreateVideoPayload } from "../src/server/rate-limit";
+import { SlidingWindowRateLimiter } from "../src/server/rate-limit";
+import { validateCreateVideoPayload } from "../src/server/video-payload";
 import {
   Bitfield,
   OpCode,
@@ -57,8 +58,8 @@ describe("Swarm binary protocol", () => {
   });
 
   test("Control, piece frame, and chat frames round-trip", () => {
-    const req = decodeSwarmMessage(encodePieceControl(OpCode.REQUEST, 42));
-    expect(req).toEqual({ op: OpCode.REQUEST, pieceIndex: 42 });
+    const cancel = decodeSwarmMessage(encodePieceControl(OpCode.CANCEL, 42));
+    expect(cancel).toEqual({ op: OpCode.CANCEL, pieceIndex: 42 });
 
     const payload = new Uint8Array([10, 20, 30, 40, 50]);
     const frame = decodeSwarmMessage(encodePieceFrame(7, 1024, 512, payload));
@@ -79,6 +80,7 @@ describe("Swarm binary protocol", () => {
     expect(choosePieceSize(1024 * 1024 * 1024)).toBe(512 * 1024);
     expect(choosePieceSize(5 * 1024 * 1024 * 1024)).toBe(1024 * 1024);
     expect(choosePieceSize(25 * 1024 * 1024 * 1024)).toBe(2 * 1024 * 1024);
+    expect(choosePieceSize(200 * 1024 * 1024 * 1024)).toBe(4 * 1024 * 1024);
     expect(computePieceCount(1000, 256)).toBe(4);
   });
 });
@@ -222,5 +224,12 @@ describe("SQLite metadata DB & validation", () => {
       // missing salt / encryptedMeta / iv
     });
     expect(invalid.ok).toBe(false);
+  });
+
+  test("rate limiter forgets keys with no recent hit", () => {
+    const limiter = new SlidingWindowRateLimiter(2, 1000);
+    limiter.allow("1.2.3.4", 100);
+    limiter.prune(1200);
+    expect(limiter.trackedKeyCount).toBe(0);
   });
 });

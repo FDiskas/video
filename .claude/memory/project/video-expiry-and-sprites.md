@@ -1,26 +1,25 @@
 ---
 name: video-expiry-and-sprites
-description: Videos with no seeder for 30 days are deleted (tombstone → 410); sprites are WebP files in data/sprites, not SQLite; clients auto-forget gone seeds.
-keywords: [expiry, ttl, cleanup, seeder, last_seeded_at, tombstone, 410, sprite, webp, opfs, gallery, sort]
+description: Videos die after 30 days with no seeder OR 90 days without owner ping (tombstone → 410); sprites are WebP files in data/sprites; clients auto-forget gone seeds.
+keywords: [expiry, ttl, cleanup, seeder, last_seeded_at, owner_seen_at, owner-ping, tombstone, 410, sprite, webp, opfs, gallery, sort]
 source: Vytenis Kuciauskas
 updated: 2026-11-29
 ---
 
 ### Rule / Fact
-- A video with no seeder online for `VIDEO_TTL_DAYS` (30, `src/shared/types.ts`) is deleted by `VideoExpiry.sweep` (`src/server/video-expiry.ts`), with its sprite file.
-- `last_seeded_at` is updated every 5 min for rooms with a seeder. The sweep runs every hour; the first sweep runs one hour after start, so seeders can reconnect after downtime.
+- `VideoExpiry.sweep` (`src/server/video-expiry.ts`) deletes a video, with its sprite file, when nobody seeded it for `VIDEO_TTL_DAYS` (30) **or** its owner sent no ping for `OWNER_TTL_DAYS` (90) (`src/shared/types.ts`). Reports older than `REPORT_TTL_DAYS` (180) are pruned in the same sweep.
+- Owner ping: the owner's browser calls `POST /api/videos/:id/owner-ping` with `x-owner-token` on page load and every 12 h (`src/client/lib/owner-heartbeat.ts`) for every saved seed with an owner token.
+- `last_seeded_at` is updated every 5 min for rooms with a seeder; seeders count once per client address (IPv6 /64). The sweep runs every hour; the first sweep one hour after start.
 - An expired id gets a row in `expired_videos` (kept 365 days). `GET /api/videos/:id` answers 410 for it, 404 for an unknown id.
-- Sprite images are files `<dirname(DB_PATH)>/sprites/<id>.webp` (override: `SPRITES_DIR`), served at `/api/videos/:id/sprite.webp` with an immutable cache. SQLite keeps only the layout. The upload still sends a data URL in `sprite.imageUrl`. Encrypted videos keep their sprite inside `encrypted_meta`.
-- On page load the client checks every saved seed (`seed-resume.ts` → `fetchVideoStatus`). On 410 or 404 it forgets the seed (record + OPFS copy) and `RemovedSeedsNotice` tells the user. A network error never deletes anything.
-- Gallery default sort is "most seeders" (`compareBySeedersThenNewest`), on the server and the client.
+- Sprites are files `<dirname(DB_PATH)>/sprites/<id>.webp` (override `SPRITES_DIR`, quota `SPRITES_QUOTA_BYTES`), served at `/api/videos/:id/sprite.webp`. Encrypted videos keep their sprite inside `encrypted_meta`.
+- On page load the client checks every saved seed; on 410/404 it forgets the seed and `RemovedSeedsNotice` tells the user. A network error never deletes anything.
 
 ### Why
-- The owner wants a clean system: dead videos and their files must not stay forever.
-- Base64 sprites in the gallery JSON made `GET /api/videos` up to tens of MB with no browser cache.
-- Deleting the OPFS copy is safe: the original file stays on the user's disk.
-- Rejected for now: restoring an expired video with the same id. The seed record lacks description, duration, sprite and encrypted meta, and the owner chose auto-delete + notice.
+- The owner wants a clean system: dead or abandoned videos must not stay forever, and fake seeder claims must not keep a video alive (security review VID-100010).
+- Rejected: proof of possession for seeders — the server never holds video bytes, so it cannot check answers.
+- Rejected for now: restoring an expired video with the same id.
 
 ### How to apply
-- No schema migration exists (not deployed when this was added). A local dev DB from before needs `data/video.sqlite` deleted.
+- The schema migrates itself (`addColumnIfMissing` in `src/server/db.ts`). Existing rows got `owner_seen_at = upgrade time`.
 
-Related: [[dokploy-docker-runtime]]
+Related: [[dokploy-docker-runtime]], [[security-hardening-decisions]]

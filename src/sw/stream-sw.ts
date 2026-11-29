@@ -1,15 +1,83 @@
 /// <reference lib="webworker" />
 
+import { toSafeMimeType } from "../shared/media";
+import type {
+  DescribeStreamReply,
+  PageToWorkerMessage,
+  ReadRangeReply,
+  StreamDescription,
+  WorkerToPageMessage,
+} from "../shared/stream-bridge";
+
 const sw = globalThis as unknown as ServiceWorkerGlobalScope;
 
-interface StreamRegistration {
+interface StreamRegistration extends StreamDescription {
   clientId: string;
-  fileSize: number;
-  mimeType: string;
-  fileName: string;
+  videoId: string;
 }
 
+type RegisterStreamMessage = Extract<PageToWorkerMessage, { type: "register-stream" }>;
+
+const CHUNK_STEP = 1024 * 1024;
+const DEFAULT_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const CHUNK_TIMEOUT_MS = 60_000;
+const DESCRIBE_TIMEOUT_MS = 3000;
+
+/**
+ * The peer-supplied bytes must never be read as a document or script on this origin:
+ * the type is limited to video types, sniffing is off, and the response is sandboxed.
+ */
+const STREAM_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "sandbox; default-src 'none'",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cache-Control": "no-store",
+};
+
+/**
+ * Keyed by client and video, so a stream is readable only from the tab that registered it.
+ * The browser stops an idle worker and this map is lost; `restoreRegistration` asks the
+ * tab again, and only the tab that owns the stream can answer.
+ */
 const streams = new Map<string, StreamRegistration>();
+
+function streamKey(clientId: string, videoId: string): string {
+  return `${clientId} ${videoId}`;
+}
+
+function isValidDescription(data: unknown): data is StreamDescription {
+  const msg = data as Partial<StreamDescription> | null;
+  return (
+    typeof msg?.fileSize === "number" && Number.isSafeInteger(msg.fileSize) && msg.fileSize > 0
+  );
+}
+
+function isStreamRegistration(data: unknown): data is RegisterStreamMessage {
+  const msg = data as Partial<RegisterStreamMessage> | null;
+  return (
+    msg?.type === "register-stream" && typeof msg.videoId === "string" && isValidDescription(msg)
+  );
+}
+
+function storeRegistration(
+  clientId: string,
+  videoId: string,
+  description: StreamDescription,
+): StreamRegistration {
+  const registration: StreamRegistration = {
+    clientId,
+    videoId,
+    fileSize: description.fileSize,
+    mimeType: toSafeMimeType(description.mimeType),
+    fileName:
+      typeof description.fileName === "string" && description.fileName
+        ? description.fileName
+        : "video",
+  };
+  streams.set(streamKey(clientId, videoId), registration);
+  return registration;
+}
 
 sw.addEventListener("install", () => {
   void sw.skipWaiting();
@@ -20,66 +88,69 @@ sw.addEventListener("activate", (event: ExtendableEvent) => {
 });
 
 sw.addEventListener("message", (event: ExtendableMessageEvent) => {
-  const data = event.data as
-    | {
-        type: "register-stream";
-        videoId: string;
-        fileSize: number;
-        mimeType: string;
-        fileName: string;
-      }
-    | { type: "unregister-stream"; videoId: string }
-    | undefined;
+  const clientId = (event.source as Client | null)?.id;
+  if (!clientId) return;
+  const data = event.data as PageToWorkerMessage | undefined;
 
-  if (!data) return;
-
-  if (data.type === "register-stream") {
-    const clientId = (event.source as Client | null)?.id;
-    if (!clientId) return;
-    streams.set(data.videoId, {
-      clientId,
-      fileSize: data.fileSize,
-      mimeType: data.mimeType || "video/mp4",
-      fileName: data.fileName || "video.mp4",
-    });
+  if (isStreamRegistration(data)) {
+    storeRegistration(clientId, data.videoId, data);
     event.ports[0]?.postMessage({ ok: true });
-  } else if (data.type === "unregister-stream") {
-    streams.delete(data.videoId);
+  } else if (data?.type === "unregister-stream" && typeof data.videoId === "string") {
+    streams.delete(streamKey(clientId, data.videoId));
+  } else if (data?.type === "claim-clients") {
+    event.waitUntil(sw.clients.claim());
   }
 });
 
-async function requestBytesFromClient(
+function askClient<Reply>(
   client: Client,
-  videoId: string,
-  start: number,
-  end: number,
-): Promise<Uint8Array> {
+  message: WorkerToPageMessage,
+  timeoutMs: number,
+): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => {
-      reject(new Error("P2P chunk request timed out"));
-    }, 60_000);
-
+      channel.port1.close();
+      reject(new Error("The page did not answer in time"));
+    }, timeoutMs);
     channel.port1.onmessage = (ev) => {
       clearTimeout(timer);
-      const msg = ev.data as { ok: true; data: ArrayBuffer } | { ok: false; error: string };
-      if (msg.ok) {
-        resolve(new Uint8Array(msg.data));
-      } else {
-        reject(new Error(msg.error || "Chunk read failed"));
-      }
+      channel.port1.close();
+      resolve(ev.data as Reply);
     };
-
-    client.postMessage(
-      {
-        type: "read-range",
-        videoId,
-        start,
-        end,
-      },
-      [channel.port2],
-    );
+    client.postMessage(message, [channel.port2]);
   });
+}
+
+async function requestBytesFromClient(
+  client: Client,
+  message: Extract<WorkerToPageMessage, { type: "read-range" }>,
+): Promise<Uint8Array> {
+  try {
+    const reply = await askClient<ReadRangeReply>(client, message, CHUNK_TIMEOUT_MS);
+    if (!reply.ok) throw new Error(reply.error || "Chunk read failed");
+    return new Uint8Array(reply.data);
+  } catch (err) {
+    client.postMessage({ type: "abort-range", requestId: message.requestId });
+    throw err;
+  }
+}
+
+async function restoreRegistration(
+  client: Client,
+  videoId: string,
+): Promise<StreamRegistration | undefined> {
+  try {
+    const description = await askClient<DescribeStreamReply>(
+      client,
+      { type: "describe-stream", videoId },
+      DESCRIBE_TIMEOUT_MS,
+    );
+    if (!isValidDescription(description)) return undefined;
+    return storeRegistration(client.id, videoId, description);
+  } catch {
+    return undefined;
+  }
 }
 
 function parseRange(
@@ -90,9 +161,7 @@ function parseRange(
   const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
   if (!match) return null;
 
-  const startStr = match[1];
-  const endStr = match[2];
-
+  const [, startStr, endStr] = match;
   let start: number;
   let end: number;
 
@@ -112,102 +181,141 @@ function parseRange(
   return { start, end: Math.min(end, fileSize - 1) };
 }
 
+/** A playback stream is readable only by the tab that owns it. */
+async function findPlaybackRegistration(
+  clientId: string,
+  videoId: string,
+): Promise<StreamRegistration | undefined> {
+  const known = streams.get(streamKey(clientId, videoId));
+  if (known) return known;
+  const client = clientId ? await sw.clients.get(clientId) : undefined;
+  return client ? restoreRegistration(client, videoId) : undefined;
+}
+
+/** A downloaded file is an attachment, never rendered, so any tab of this browser may start it. */
+async function findDownloadRegistration(
+  clientId: string,
+  videoId: string,
+): Promise<StreamRegistration | undefined> {
+  const own = streams.get(streamKey(clientId, videoId));
+  if (own) return own;
+  for (const registration of streams.values()) {
+    if (registration.videoId === videoId) return registration;
+  }
+  for (const client of await sw.clients.matchAll({ type: "window" })) {
+    const restored = await restoreRegistration(client, videoId);
+    if (restored) return restored;
+  }
+  return undefined;
+}
+
 sw.addEventListener("fetch", (event: FetchEvent) => {
   const url = new URL(event.request.url);
-  if (!url.pathname.startsWith("/stream/")) return;
+  if (url.origin !== sw.location.origin || !url.pathname.startsWith("/stream/")) return;
 
   const videoId = decodeURIComponent(url.pathname.slice("/stream/".length));
   const isDownload = url.searchParams.get("download") === "1";
-
-  event.respondWith(handleStreamRequest(event.request, videoId, isDownload));
+  event.respondWith(handleStreamRequest(event, videoId, isDownload));
 });
 
-async function handleStreamRequest(
-  req: Request,
+function streamError(text: string, status: number): Response {
+  return new Response(text, {
+    status,
+    headers: { ...STREAM_SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
+/** Pulls the range from the page one chunk at a time; a cancelled stream stops the page read. */
+function rangeStream(
+  client: Client,
   videoId: string,
-  isDownload: boolean,
-): Promise<Response> {
-  const reg = streams.get(videoId);
-  if (!reg) {
-    return new Response("Stream not active in this browser", { status: 404 });
-  }
-
-  const client = await sw.clients.get(reg.clientId);
-  if (!client) {
-    streams.delete(videoId);
-    return new Response("Stream owner tab closed", { status: 410 });
-  }
-
-  const { fileSize, mimeType, fileName } = reg;
-  const rangeHeader = req.headers.get("range");
-  const parsedRange = parseRange(rangeHeader, fileSize);
-
-  const CHUNK_STEP = 1024 * 1024;
-
-  if (isDownload) {
-    let cursor = 0;
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        if (cursor >= fileSize) {
-          controller.close();
-          return;
-        }
-        const sliceEnd = Math.min(cursor + CHUNK_STEP - 1, fileSize - 1);
-        try {
-          const bytes = await requestBytesFromClient(client, videoId, cursor, sliceEnd);
-          cursor = sliceEnd + 1;
-          controller.enqueue(bytes);
-        } catch (err) {
-          controller.error(err);
-        }
-      },
-    });
-
-    const safeName = fileName.replace(/["\r\n]/g, "_");
-    return new Response(stream, {
-      status: 200,
-      headers: {
-        "Content-Type": mimeType,
-        "Content-Length": String(fileSize),
-        "Content-Disposition": `attachment; filename="${safeName}"`,
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-
-  const start = parsedRange ? parsedRange.start : 0;
-  const requestedEnd = parsedRange ? parsedRange.end : Math.min(fileSize - 1, 2 * 1024 * 1024 - 1);
-  const cappedEnd = Math.min(requestedEnd, start + 4 * 1024 * 1024 - 1, fileSize - 1);
-  const contentLength = cappedEnd - start + 1;
-
-  let cursor = start;
-  const stream = new ReadableStream<Uint8Array>({
+  range: { start: number; end: number },
+): ReadableStream<Uint8Array> {
+  let cursor = range.start;
+  let activeRequestId: string | null = null;
+  return new ReadableStream<Uint8Array>({
     async pull(controller) {
-      if (cursor > cappedEnd) {
+      if (cursor > range.end) {
         controller.close();
         return;
       }
-      const sliceEnd = Math.min(cursor + CHUNK_STEP - 1, cappedEnd);
+      const sliceEnd = Math.min(cursor + CHUNK_STEP - 1, range.end);
+      const requestId = crypto.randomUUID();
+      activeRequestId = requestId;
       try {
-        const bytes = await requestBytesFromClient(client, videoId, cursor, sliceEnd);
+        const bytes = await requestBytesFromClient(client, {
+          type: "read-range",
+          requestId,
+          videoId,
+          start: cursor,
+          end: sliceEnd,
+        });
         cursor = sliceEnd + 1;
         controller.enqueue(bytes);
       } catch (err) {
         controller.error(err);
+      } finally {
+        activeRequestId = null;
       }
     },
+    cancel() {
+      if (activeRequestId) client.postMessage({ type: "abort-range", requestId: activeRequestId });
+    },
   });
+}
 
-  const headers: Record<string, string> = {
-    "Content-Type": mimeType,
-    "Accept-Ranges": "bytes",
-    "Content-Length": String(contentLength),
-    "Content-Range": `bytes ${start}-${cappedEnd}/${fileSize}`,
-    "Cache-Control": "no-store",
-  };
+async function handleStreamRequest(
+  event: FetchEvent,
+  videoId: string,
+  isDownload: boolean,
+): Promise<Response> {
+  const req = event.request;
+  // Playback is a media request from the page; a navigation would show the bytes as a page.
+  if (!isDownload && req.mode === "navigate") return streamError("Not allowed", 403);
 
-  return new Response(stream, {
+  const reg = isDownload
+    ? await findDownloadRegistration(event.clientId, videoId)
+    : await findPlaybackRegistration(event.clientId, videoId);
+  if (!reg) return streamError("Stream not active in this tab", 404);
+
+  const client = await sw.clients.get(reg.clientId);
+  if (!client) {
+    streams.delete(streamKey(reg.clientId, videoId));
+    return streamError("Stream owner tab closed", 410);
+  }
+
+  const { fileSize, mimeType, fileName } = reg;
+
+  if (isDownload) {
+    const safeName = fileName.replace(/["\\\r\n]/g, "_");
+    return new Response(rangeStream(client, videoId, { start: 0, end: fileSize - 1 }), {
+      status: 200,
+      headers: {
+        ...STREAM_SECURITY_HEADERS,
+        "Content-Type": mimeType,
+        "Content-Length": String(fileSize),
+        "Content-Disposition": `attachment; filename="${safeName}"`,
+      },
+    });
+  }
+
+  const rangeHeader = req.headers.get("range");
+  const parsedRange = parseRange(rangeHeader, fileSize);
+  const start = parsedRange ? parsedRange.start : 0;
+  const requestedEnd = parsedRange
+    ? parsedRange.end
+    : Math.min(fileSize - 1, DEFAULT_RESPONSE_BYTES - 1);
+  const end = Math.min(requestedEnd, start + MAX_RESPONSE_BYTES - 1, fileSize - 1);
+
+  return new Response(rangeStream(client, videoId, { start, end }), {
     status: rangeHeader ? 206 : 200,
-    headers,
+    headers: {
+      ...STREAM_SECURITY_HEADERS,
+      "Content-Type": mimeType,
+      "Content-Disposition": "inline",
+      "Accept-Ranges": "bytes",
+      "Content-Length": String(end - start + 1),
+      "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+    },
   });
 }

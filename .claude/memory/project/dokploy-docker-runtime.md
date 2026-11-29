@@ -10,7 +10,8 @@ updated: 2026-11-29
 - The app deploys to Dokploy with build type "Dockerfile" (the `Dockerfile` in the repo root).
 - The runtime image runs `bun src/server/index.ts`. It is not a static SPA: the server bundles the client (HTML imports + `bun-plugin-tailwind` from `bunfig.toml`) and `src/sw/stream-sw.ts` when it starts.
 - SQLite lives at `DB_PATH=/app/data/video.sqlite`, sprite files at `/app/data/sprites/`. Dokploy must mount a persistent volume at `/app/data`.
-- TURN credentials go in Dokploy runtime environment variables, never in build args or the image.
+- TURN credentials go in Dokploy runtime environment variables, never in build args or the image. Prefer `TURN_SECRET` (time-limited credentials) over static `TURN_USERNAME`/`TURN_CREDENTIAL`.
+- Runtime env also needs `OPERATOR_NAME`, `OPERATOR_EMAIL` (privacy page) and `ADMIN_TOKEN` (moderation). `TRUST_PROXY_HOPS=1` is set in the Dockerfile.
 
 ### Why
 - nginx static images (used in other SPA projects) cannot serve `/ws`, `/api/*`, or the SQLite-backed tracker.

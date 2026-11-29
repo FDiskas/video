@@ -13,7 +13,8 @@ export const MAX_SUBFRAME_BYTES = 16 * 1024; // 16 KB safe across all WebRTC sta
 export const OpCode = {
   BITFIELD: 1, // [1B op][...bitfield bytes]
   HAVE: 2, // [1B op][4B pieceIndex]
-  REQUEST: 3, // [1B op][4B pieceIndex]
+  REQUEST: 3, // [1B op][4B pieceIndex][1B urgent flag, optional]
+  /** From the requester: stop sending. From the sender: this piece will not come. */
   CANCEL: 4, // [1B op][4B pieceIndex]
   PIECE_FRAME: 5, // [1B op][4B pieceIndex][4B totalLen][4B offset][...payload bytes]
   CHAT: 6, // [1B op][...utf8 JSON or encrypted payload]
@@ -29,15 +30,28 @@ export function encodeBitfield(bits: Uint8Array): Uint8Array {
   return out;
 }
 
+const PIECE_CONTROL_BYTES = 5;
+const URGENT_FLAG = 1;
+
 export function encodePieceControl(
-  op: typeof OpCode.HAVE | typeof OpCode.REQUEST | typeof OpCode.CANCEL,
+  op: typeof OpCode.HAVE | typeof OpCode.CANCEL,
   pieceIndex: number,
 ): Uint8Array {
-  const buf = new ArrayBuffer(5);
-  const view = new DataView(buf);
+  const out = new Uint8Array(PIECE_CONTROL_BYTES);
+  const view = new DataView(out.buffer);
   view.setUint8(0, op);
   view.setUint32(1, pieceIndex, false);
-  return new Uint8Array(buf);
+  return out;
+}
+
+/** The urgent flag is a trailing byte, so an older peer reads the request and ignores the flag. */
+export function encodePieceRequest(pieceIndex: number, urgent: boolean): Uint8Array {
+  const out = new Uint8Array(PIECE_CONTROL_BYTES + 1);
+  const view = new DataView(out.buffer);
+  view.setUint8(0, OpCode.REQUEST);
+  view.setUint32(1, pieceIndex, false);
+  view.setUint8(PIECE_CONTROL_BYTES, urgent ? URGENT_FLAG : 0);
+  return out;
 }
 
 export function encodePieceFrame(
@@ -67,7 +81,7 @@ export function encodeChatFrame(payload: string): Uint8Array {
 export type DecodedSwarmMessage =
   | { op: typeof OpCode.BITFIELD; bitfield: Uint8Array }
   | { op: typeof OpCode.HAVE; pieceIndex: number }
-  | { op: typeof OpCode.REQUEST; pieceIndex: number }
+  | { op: typeof OpCode.REQUEST; pieceIndex: number; urgent: boolean }
   | { op: typeof OpCode.CANCEL; pieceIndex: number }
   | {
       op: typeof OpCode.PIECE_FRAME;
@@ -89,10 +103,16 @@ export function decodeSwarmMessage(data: ArrayBuffer | Uint8Array): DecodedSwarm
     case OpCode.BITFIELD:
       return { op, bitfield: bytes.slice(1) };
     case OpCode.HAVE:
-    case OpCode.REQUEST:
     case OpCode.CANCEL:
-      if (bytes.byteLength < 5) return null;
+      if (bytes.byteLength < PIECE_CONTROL_BYTES) return null;
       return { op, pieceIndex: view.getUint32(1, false) };
+    case OpCode.REQUEST:
+      if (bytes.byteLength < PIECE_CONTROL_BYTES) return null;
+      return {
+        op,
+        pieceIndex: view.getUint32(1, false),
+        urgent: bytes[PIECE_CONTROL_BYTES] === URGENT_FLAG,
+      };
     case OpCode.PIECE_FRAME:
       if (bytes.byteLength < 13) return null;
       return {

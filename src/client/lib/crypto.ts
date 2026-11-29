@@ -1,5 +1,10 @@
 import type { ClearVideoMeta } from "../../shared/types";
 
+export interface EncryptionContext {
+  key: CryptoKey;
+  salt: Uint8Array;
+}
+
 const PBKDF2_ITERATIONS = 600_000;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -36,14 +41,51 @@ export function generateOwnerToken(): string {
   return toBase64Url(randomBytes(24));
 }
 
-export async function sha256Hex(input: string | Uint8Array): Promise<string> {
+export async function sha256Bytes(input: string | Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
   const raw = typeof input === "string" ? textEncoder.encode(input) : input;
   const copy = new Uint8Array(raw.byteLength);
   copy.set(raw);
-  const digest = await crypto.subtle.digest("SHA-256", copy);
-  return Array.from(new Uint8Array(digest))
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", copy));
+}
+
+export async function sha256Hex(input: string | Uint8Array): Promise<string> {
+  return Array.from(await sha256Bytes(input))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+const ROOM_TOKEN_CONTEXT = "video-room-access-v1:";
+
+/**
+ * A secret that proves key possession to the tracker, so only key holders can join the room
+ * of an encrypted video (and see the IP addresses of its peers). The server stores only its
+ * SHA-256 hash; the token cannot be turned back into the key.
+ */
+export async function deriveRoomToken(key: CryptoKey, saltBase64Url: string): Promise<string> {
+  const raw = await crypto.subtle.exportKey("raw", key);
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    raw,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    hmacKey,
+    textEncoder.encode(`${ROOM_TOKEN_CONTEXT}${saltBase64Url}`),
+  );
+  return toBase64Url(new Uint8Array(signature));
+}
+
+const GENERATED_PASSWORD_BYTES = 18;
+const GENERATED_PASSWORD_GROUP = 6;
+
+/** 144 random bits as four dash-separated groups, for example `aB3x_Q-...`. */
+export function generateStrongPassword(): string {
+  const text = toBase64Url(randomBytes(GENERATED_PASSWORD_BYTES));
+  const groups = text.match(new RegExp(`.{1,${GENERATED_PASSWORD_GROUP}}`, "g")) ?? [text];
+  return groups.join("-");
 }
 
 export async function deriveKeyFromPassword(

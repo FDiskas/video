@@ -1,6 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { VIDEO_TTL_DAYS } from "../../shared/types";
+import { OWNER_TTL_DAYS, VIDEO_TTL_DAYS } from "../../shared/types";
 import { useI18n } from "../i18n/context";
 import { withParams } from "../i18n/translate";
 import { type RemovedSeed, autoResumeSeedsOnce } from "../lib/seed-resume";
@@ -25,7 +25,7 @@ export function RemovedSeedsNotice() {
 
   const messageOf = ({ title, reason }: RemovedSeed): string =>
     reason === "expired"
-      ? withParams(t.removedSeedExpired, { title, days: VIDEO_TTL_DAYS })
+      ? withParams(t.removedSeedExpired, { title, days: VIDEO_TTL_DAYS, ownerDays: OWNER_TTL_DAYS })
       : withParams(t.removedSeedMissing, { title });
 
   return (

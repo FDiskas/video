@@ -1,6 +1,6 @@
-import { fromBase64Url, importKeyFromBase64Url } from "./crypto";
+import { type EncryptionContext, fromBase64Url, importKeyFromBase64Url } from "./crypto";
 import { computeFileFingerprint } from "./fingerprint";
-import { type EncryptionContext, VideoSwarmSession, swarmManager } from "./p2p-engine";
+import { VideoSwarmSession, swarmManager } from "./p2p-engine";
 import {
   readSourceCopy,
   removeSourceCopy,

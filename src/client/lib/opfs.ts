@@ -124,6 +124,21 @@ export class OpfsPieceStore {
     }
   }
 
+  /** Deletes one piece, for example after it failed its hash check. */
+  async removePiece(pieceIndex: number): Promise<void> {
+    this.cachedPieceSizes.delete(pieceIndex);
+    const cached = this.memCache.get(pieceIndex);
+    if (cached) {
+      this.memBytes -= cached.byteLength;
+      this.memCache.delete(pieceIndex);
+    }
+    try {
+      await this.dirHandle?.removeEntry(String(pieceIndex));
+    } catch {
+      // Already gone.
+    }
+  }
+
   async clear(): Promise<void> {
     this.memCache.clear();
     this.memBytes = 0;

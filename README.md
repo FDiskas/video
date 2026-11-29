@@ -40,7 +40,7 @@ The server only stores video metadata and helps browsers find each other. The vi
  └──────────────┘
 ```
 
-1. **Publish.** The uploader picks a file. The browser computes a fingerprint (SHA-256 of size + first, middle and last 256 KB), a piece layout and a sprite thumbnail. It sends only this metadata to `POST /api/videos`. The file stays on the uploader's disk.
+1. **Publish.** The uploader picks a file. The browser computes a fingerprint (SHA-256 of size + first, middle and last 256 KB), a piece layout, a SHA-256 hash of every piece and a sprite thumbnail. It sends only this metadata to `POST /api/videos`. The file stays on the uploader's disk.
 2. **Seed.** The uploader's tab joins the video "room" on the tracker as a seeder and serves pieces read directly from the local file.
 3. **Watch.** A viewer opens `/v/<id>`. The tab joins the room, gets the peer list, and opens WebRTC connections. SDP offers, answers and ICE candidates go through the `/ws` signaling channel.
 4. **Stream.** The `<video>` element loads `/stream/<id>`. The service worker turns each range request into piece requests. The page fetches the pieces from peers, stores them in OPFS and gives the bytes back to the service worker.
@@ -106,17 +106,47 @@ Open <http://localhost:3000>. To test the swarm, open the same video in a second
 
 All settings are environment variables. See [.env.example](.env.example).
 
-| Variable          | Default               | Description                                                          |
-| ----------------- | --------------------- | -------------------------------------------------------------------- |
-| `HOST`            | `0.0.0.0`             | Interface to listen on                                               |
-| `PORT`            | `3000`                | HTTP port                                                            |
-| `DB_PATH`         | `./data/video.sqlite` | SQLite file for metadata                                             |
-| `NODE_ENV`        | —                     | Set to `production` to turn off HMR and minify the service worker    |
-| `TURN_URLS`       | —                     | Comma-separated TURN URLs for peers behind strict NAT or firewalls   |
-| `TURN_USERNAME`   | —                     | TURN username                                                        |
-| `TURN_CREDENTIAL` | —                     | TURN password                                                        |
+| Variable              | Default               | Description                                                                 |
+| --------------------- | --------------------- | --------------------------------------------------------------------------- |
+| `HOST`                | `0.0.0.0`             | Interface to listen on                                                      |
+| `PORT`                | `3000`                | HTTP port                                                                   |
+| `DB_PATH`             | `./data/video.sqlite` | SQLite file for metadata                                                    |
+| `SPRITES_DIR`         | `<DB dir>/sprites`    | Folder for thumbnail sprite files                                           |
+| `SPRITES_QUOTA_BYTES` | `2147483648`          | Size limit of the sprite folder; uploads get `507` above it                 |
+| `NODE_ENV`            | production            | Set to `development` for HMR (`bun dev` does it). Anything else is production |
+| `TRUST_PROXY_HOPS`    | `1`                   | Reverse proxies in front of the server. `0` when exposed directly           |
+| `ALLOWED_ORIGINS`     | —                     | Extra origins allowed to open `/ws` (the own origin is always allowed)      |
+| `OPERATOR_NAME`       | —                     | Data controller shown on `/privacy`                                         |
+| `OPERATOR_EMAIL`      | —                     | Privacy and content-report contact shown on `/privacy`                      |
+| `ADMIN_TOKEN`         | —                     | 32+ characters; enables the moderation API. Empty = disabled                |
+| `TURN_URLS`           | —                     | Comma-separated TURN URLs; browsers use them when a direct link fails       |
+| `TURN_RELAY_ONLY_MODE`| `false`               | `true` shows "Hide my IP": all traffic of that viewer goes through TURN     |
+| `TURN_SECRET`         | —                     | Shared secret for time-limited TURN credentials (coturn `use-auth-secret`)  |
+| `TURN_TTL_SECONDS`    | `21600`               | Lifetime of a TURN credential                                               |
+| `TURN_USERNAME`       | —                     | Legacy static TURN user. Public to anyone; prefer `TURN_SECRET`             |
+| `TURN_CREDENTIAL`     | —                     | Legacy static TURN password                                                 |
 
 Public STUN servers (Google, Cloudflare) are always included. Without TURN, some peers on corporate or mobile networks cannot connect to each other.
+
+## Security and privacy
+
+- **Piece integrity.** The uploader's browser hashes every piece (SHA-256, over the bytes peers send) before it publishes. Viewers check each piece before they play, store or share it, and disconnect peers that send bad data. Videos published before this feature have no hashes and are not checked.
+- **Safe streaming.** The service worker serves peer bytes only with an allowed `video/*` type, `nosniff` and a sandbox CSP, and refuses top-level navigations to `/stream/*`.
+- **HTTP headers.** Production pages get a strict CSP, `X-Frame-Options: DENY`, COOP, HSTS, `nosniff` and `Referrer-Policy: no-referrer`. The server builds the client itself at start so it can set these headers. Fonts are self-hosted (`/fonts.css`).
+- **Tracker.** Only public room stats reach the gallery. Rooms exist only for known videos. Encrypted rooms need a token derived from the key. Peer ids cannot be taken over. Messages are schema-checked and rate-limited; connections and rooms are limited per client. Seeders count once per client address (IPv6 per /64).
+- **Lifetime.** A video is deleted after 30 days with no seeder, or 90 days without a sign of life from its owner (the owner's browser pings `/api/videos/:id/owner-ping` automatically).
+- **Privacy page.** `/privacy` holds the GDPR notice and the rules of use. Set `OPERATOR_NAME` and `OPERATOR_EMAIL`.
+
+### Moderation
+
+Users report videos with the "Report" button. With `ADMIN_TOKEN` set:
+
+```sh
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://video.example.com/api/admin/reports
+curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://video.example.com/api/admin/videos/<id>
+```
+
+Reports are deleted after 180 days.
 
 ## Scripts
 
@@ -136,27 +166,35 @@ The repository has a multi-stage [Dockerfile](Dockerfile). The tests run in the 
 ```sh
 docker build -t video .
 docker run -d -p 3000:3000 -v video-data:/app/data \
-  -e TURN_URLS=turn:turn.example.com:3478 \
-  -e TURN_USERNAME=user -e TURN_CREDENTIAL=secret \
+  -e OPERATOR_NAME="Example Ltd" -e OPERATOR_EMAIL=privacy@example.com \
+  -e TURN_URLS=turn:turn.example.com:3478 -e TURN_SECRET=shared-secret \
   video
 ```
 
 - Mount a persistent volume at `/app/data` for the SQLite database. A bind mount must be writable by uid 1000 (the `bun` user).
-- The runtime image keeps the dev dependencies. The server uses `bun-plugin-tailwind` at startup to bundle the client.
-- Serve the app over HTTPS. The reverse proxy must forward WebSocket upgrades on `/ws`.
-- The server reads the client IP from `X-Forwarded-For` for rate limiting. Make sure your proxy sets this header.
+- The runtime image keeps the dev dependencies. The server uses `bun-plugin-tailwind` and the `@fontsource` packages at startup.
+- Serve the app over HTTPS. The reverse proxy must forward WebSocket upgrades on `/ws` and keep the `Host` header (the WebSocket origin check compares against it).
+- The server reads the client IP from `X-Forwarded-For` only when the request comes from a private address, and takes the entry added by the last `TRUST_PROXY_HOPS` proxies. Set `TRUST_PROXY_HOPS=0` if nothing stands in front of the server.
+- The database schema migrates itself on start (new columns for piece hashes, room verifier, owner activity, and a reports table).
 
 ## API
 
-| Method   | Path              | Description                                                   |
-| -------- | ----------------- | ------------------------------------------------------------- |
-| `GET`    | `/api/videos`     | List the latest public videos (max 120) with live stats       |
-| `POST`   | `/api/videos`     | Create a video record (limit: 30 per IP per hour)             |
-| `GET`    | `/api/videos/:id` | Get one video record                                          |
-| `DELETE` | `/api/videos/:id` | Delete a video. Needs the `X-Owner-Token` header              |
-| `GET`    | `/api/ice-config` | STUN/TURN servers for `RTCPeerConnection`                     |
-| `GET`    | `/sw.js`          | Streaming service worker                                      |
-| `WS`     | `/ws`             | Signaling and swarm tracker                                   |
+| Method   | Path                           | Description                                                      |
+| -------- | ------------------------------ | ---------------------------------------------------------------- |
+| `GET`    | `/api/videos`                  | List the latest public videos (max 120) with live stats          |
+| `POST`   | `/api/videos`                  | Create a video record (30 per client and 500 in total per hour)  |
+| `GET`    | `/api/videos/:id`              | Get one video record                                             |
+| `DELETE` | `/api/videos/:id`              | Delete a video. Needs the `X-Owner-Token` header                 |
+| `GET`    | `/api/videos/:id/piece-hashes` | SHA-256 per piece (binary, 32 bytes each)                        |
+| `GET`    | `/api/videos/:id/sprite.webp`  | Thumbnail sprite                                                 |
+| `POST`   | `/api/videos/:id/owner-ping`   | Owner sign of life. Needs the `X-Owner-Token` header             |
+| `POST`   | `/api/videos/:id/report`       | Report a video (`reason`, optional `details`, `contact`)         |
+| `GET`    | `/api/ice-config`              | STUN/TURN servers for `RTCPeerConnection`                        |
+| `GET`    | `/api/site-info`               | Operator name and e-mail for the privacy page                    |
+| `GET`    | `/api/admin/reports`           | Moderation: list reports (`Authorization: Bearer <ADMIN_TOKEN>`) |
+| `DELETE` | `/api/admin/videos/:id`        | Moderation: delete any video                                     |
+| `GET`    | `/sw.js`                       | Streaming service worker                                         |
+| `WS`     | `/ws`                          | Signaling and swarm tracker                                      |
 
 The owner token is created in the uploader's browser. The server stores only its SHA-256 hash.
 
@@ -169,7 +207,7 @@ src/
 │   ├── i18n/        translation context
 │   ├── lib/         P2P engine, crypto, OPFS store, seed store, WS client
 │   ├── locales/     translations.json (lt, en)
-│   └── pages/       GalleryPage, WatchPage
+│   └── pages/       GalleryPage, WatchPage, PrivacyPage
 ├── server/          Bun server, SQLite, tracker, rate limiter
 ├── shared/          wire protocol and shared types
 └── sw/              streaming service worker

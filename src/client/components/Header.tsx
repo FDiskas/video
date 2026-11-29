@@ -1,5 +1,6 @@
 import { Moon, Radio, Sun, Upload } from "lucide-react";
 import { useI18n } from "../i18n/context";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 
@@ -20,7 +21,8 @@ export function Header({
   onOpenUpload,
   onOpenMySeeds,
 }: HeaderProps) {
-  const { language, setLanguage, t } = useI18n();
+  const { t } = useI18n();
+  const themeToggleLabel = theme === "dark" ? t.themeLight : t.themeDark;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-xl">
@@ -72,36 +74,14 @@ export function Header({
             <span>{t.navUpload}</span>
           </Button>
 
-          <div className="flex items-center rounded-lg border border-border bg-secondary/60 p-0.5 font-mono text-xs">
-            <button
-              type="button"
-              onClick={() => setLanguage("lt")}
-              className={`rounded-md px-2 py-1 cursor-pointer transition-colors ${
-                language === "lt"
-                  ? "bg-background font-semibold text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              LT
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage("en")}
-              className={`rounded-md px-2 py-1 cursor-pointer transition-colors ${
-                language === "en"
-                  ? "bg-background font-semibold text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              EN
-            </button>
-          </div>
+          <LanguageSwitcher className="hidden sm:flex" />
 
           <Button
             variant="ghost"
             size="icon"
             onClick={onToggleTheme}
-            title={theme === "dark" ? t.themeLight : t.themeDark}
+            title={themeToggleLabel}
+            aria-label={themeToggleLabel}
           >
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>

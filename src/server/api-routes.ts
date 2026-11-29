@@ -1,0 +1,271 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { isSafeId } from "../shared/ids";
+import {
+  type PublicOrUnlistedVideo,
+  REPORT_REASONS,
+  type ReportReason,
+  type SiteInfoResponse,
+  type VideoVisibility,
+  compareBySeedersThenNewest,
+} from "../shared/types";
+import { sanitizeLine, sanitizeText } from "../shared/video-validation";
+import type { ServerConfig } from "./config";
+import type { VideoDatabase } from "./db";
+import { binaryResponse, errorResponse, jsonResponse } from "./http";
+import { buildIceConfig } from "./ice-config";
+import { SlidingWindowRateLimiter } from "./rate-limit";
+import { type SpriteFiles, SpriteQuotaExceededError } from "./sprite-files";
+import type { SwarmTracker } from "./tracker";
+import { validateCreateVideoPayload } from "./video-payload";
+
+const HOUR_MS = 60 * 60 * 1000;
+const GALLERY_SIZE = 120;
+/** The gallery picks the most seeded videos from this many of the newest ones. */
+const GALLERY_CANDIDATES = 1000;
+const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
+const NO_STORE = "no-store";
+const MAX_REPORT_DETAILS_LENGTH = 1000;
+const MAX_REPORT_CONTACT_LENGTH = 200;
+const ADMIN_REPORT_LIMIT = 500;
+
+type IdRequest = Request & { params: { id: string } };
+
+export interface ApiDeps {
+  config: ServerConfig;
+  db: VideoDatabase;
+  tracker: SwarmTracker;
+  sprites: SpriteFiles;
+  /** Returns the client address group of a request (see `clientIpKey`). */
+  clientKeyOf: (req: Request) => string;
+}
+
+function sha256Hex(value: string): string {
+  return new Bun.CryptoHasher("sha256").update(value).digest("hex");
+}
+
+function secretsMatch(given: string, expected: string): boolean {
+  const a = new Bun.CryptoHasher("sha256").update(given).digest();
+  const b = new Bun.CryptoHasher("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+function ownerTokenHashOf(req: Request): string | null {
+  const token = req.headers.get("x-owner-token")?.trim();
+  return token ? sha256Hex(token) : null;
+}
+
+async function readJson(req: Request): Promise<unknown> {
+  try {
+    return await req.json();
+  } catch {
+    return undefined;
+  }
+}
+
+function isReportReason(value: unknown): value is ReportReason {
+  return typeof value === "string" && (REPORT_REASONS as readonly string[]).includes(value);
+}
+
+function tooManyRequests(): Response {
+  return errorResponse(429, "Too many requests. Please try again later.");
+}
+
+export function createApiRoutes({ config, db, tracker, sprites, clientKeyOf }: ApiDeps) {
+  const uploadsPerClient = new SlidingWindowRateLimiter(30, HOUR_MS);
+  const uploadsGlobal = new SlidingWindowRateLimiter(500, HOUR_MS);
+  const iceRequests = new SlidingWindowRateLimiter(120, HOUR_MS / 6);
+  const ownerActions = new SlidingWindowRateLimiter(300, HOUR_MS);
+  const reports = new SlidingWindowRateLimiter(10, HOUR_MS);
+  const allLimiters = [uploadsPerClient, uploadsGlobal, iceRequests, ownerActions, reports];
+
+  function withLiveStats<T extends { id: string; seederCount: number; peerCount: number }>(
+    video: T,
+  ): T {
+    const stats = tracker.getRoomStats(video.id);
+    return { ...video, seederCount: stats.seeders, peerCount: stats.peers };
+  }
+
+  function isAdmin(req: Request): boolean {
+    const header = req.headers.get("authorization") ?? "";
+    const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+    return Boolean(config.adminToken && token && secretsMatch(token, config.adminToken));
+  }
+
+  async function createVideo(req: Request): Promise<Response> {
+    const clientKey = clientKeyOf(req);
+    if (!uploadsPerClient.allow(clientKey) || !uploadsGlobal.allow("global")) {
+      return tooManyRequests();
+    }
+
+    const validation = validateCreateVideoPayload(await readJson(req));
+    if (!validation.ok) return errorResponse(400, validation.error);
+
+    const id = randomBytes(8).toString("base64url");
+    const { payload } = validation;
+    try {
+      if (payload.visibility !== "encrypted" && payload.sprite) {
+        await sprites.save(id, payload.sprite.imageUrl);
+      }
+    } catch (err) {
+      if (err instanceof SpriteQuotaExceededError) return errorResponse(507, err.message);
+      throw err;
+    }
+    const created = withLiveStats(db.createVideo(id, payload));
+    if (created.visibility === "public") {
+      tracker.broadcastPublicVideoCreated(created as PublicOrUnlistedVideo);
+    }
+    return jsonResponse({ video: created }, { status: 201 });
+  }
+
+  function getVideo(req: IdRequest): Response {
+    const video = db.getById(req.params.id);
+    if (video) {
+      const cache = video.visibility === "public" ? "no-cache" : NO_STORE;
+      return jsonResponse({ video: withLiveStats(video) }, { headers: { "Cache-Control": cache } });
+    }
+    if (db.isExpired(req.params.id)) {
+      return errorResponse(410, "Video was removed because nobody seeded it");
+    }
+    return errorResponse(404, "Video not found");
+  }
+
+  /** Rate-limits an owner action and reads the token hash; returns an error response on failure. */
+  function readOwnerTokenHash(req: Request): string | Response {
+    if (!ownerActions.allow(clientKeyOf(req))) return tooManyRequests();
+    return ownerTokenHashOf(req) ?? errorResponse(401, "Missing owner token");
+  }
+
+  function unauthorizedOwner(): Response {
+    return errorResponse(403, "Video not found or unauthorized");
+  }
+
+  async function deleteOwnVideo(req: IdRequest): Promise<Response> {
+    const ownerTokenHash = readOwnerTokenHash(req);
+    if (ownerTokenHash instanceof Response) return ownerTokenHash;
+
+    const access = db.getAccess(req.params.id);
+    if (!access || !db.deleteByOwner(req.params.id, ownerTokenHash)) return unauthorizedOwner();
+    return finishDeletion(req.params.id, access.visibility);
+  }
+
+  /** Cleans up after a video row is gone: sprite file, swarm room, gallery clients. */
+  async function finishDeletion(videoId: string, visibility: VideoVisibility): Promise<Response> {
+    await sprites.remove(videoId);
+    tracker.broadcastVideoDeleted(videoId, visibility);
+    return jsonResponse({ ok: true });
+  }
+
+  function pingOwner(req: IdRequest): Response {
+    const ownerTokenHash = readOwnerTokenHash(req);
+    if (ownerTokenHash instanceof Response) return ownerTokenHash;
+    if (!db.touchOwner(req.params.id, ownerTokenHash, Date.now())) return unauthorizedOwner();
+    return jsonResponse({ ok: true });
+  }
+
+  async function reportVideo(req: IdRequest): Promise<Response> {
+    if (!reports.allow(clientKeyOf(req))) return tooManyRequests();
+    if (!db.getAccess(req.params.id)) return errorResponse(404, "Video not found");
+
+    const body = (await readJson(req)) as Record<string, unknown> | undefined;
+    if (!body || !isReportReason(body.reason)) return errorResponse(400, "Invalid report reason");
+    const { details, contact } = body;
+    if (details !== undefined && typeof details !== "string")
+      return errorResponse(400, "Invalid details");
+    if (contact !== undefined && typeof contact !== "string")
+      return errorResponse(400, "Invalid contact");
+
+    db.addReport({
+      videoId: req.params.id,
+      reason: body.reason,
+      details: sanitizeText(details ?? "", MAX_REPORT_DETAILS_LENGTH),
+      contact: sanitizeLine(contact ?? "", MAX_REPORT_CONTACT_LENGTH),
+      createdAt: Date.now(),
+    });
+    return jsonResponse({ ok: true }, { status: 201 });
+  }
+
+  async function adminDeleteVideo(req: IdRequest): Promise<Response> {
+    if (!isAdmin(req)) return errorResponse(404, "Not found");
+    const access = db.getAccess(req.params.id);
+    if (!access || !db.deleteById(req.params.id)) return errorResponse(404, "Video not found");
+    return finishDeletion(req.params.id, access.visibility);
+  }
+
+  const routes = {
+    "/api/site-info": {
+      GET: () => {
+        const info: SiteInfoResponse = {
+          operatorName: config.operator.name,
+          operatorEmail: config.operator.email,
+        };
+        return jsonResponse(info);
+      },
+    },
+
+    "/api/ice-config": {
+      GET: (req: Request) => {
+        if (!iceRequests.allow(clientKeyOf(req))) return tooManyRequests();
+        return jsonResponse(buildIceConfig(config.turn), {
+          headers: { "Cache-Control": NO_STORE },
+        });
+      },
+    },
+
+    "/api/videos": {
+      GET: () => {
+        const list = db
+          .listPublicVideos(GALLERY_CANDIDATES)
+          .map(withLiveStats)
+          .sort(compareBySeedersThenNewest)
+          .slice(0, GALLERY_SIZE);
+        return jsonResponse({ videos: list });
+      },
+      POST: createVideo,
+    },
+
+    "/api/videos/:id": {
+      GET: getVideo,
+      DELETE: deleteOwnVideo,
+    },
+
+    "/api/videos/:id/sprite.webp": {
+      GET: async (req: IdRequest) => {
+        const file = sprites.file(req.params.id);
+        if (!file || !(await file.exists())) return errorResponse(404, "Not found");
+        return binaryResponse(file, "image/webp", { "Cache-Control": IMMUTABLE_CACHE });
+      },
+    },
+
+    "/api/videos/:id/piece-hashes": {
+      GET: (req: IdRequest) => {
+        const hashes = isSafeId(req.params.id) ? db.getPieceHashes(req.params.id) : null;
+        if (!hashes) return errorResponse(404, "Not found");
+        return binaryResponse(hashes, "application/octet-stream", {
+          "Cache-Control": IMMUTABLE_CACHE,
+        });
+      },
+    },
+
+    "/api/videos/:id/owner-ping": { POST: pingOwner },
+    "/api/videos/:id/report": { POST: reportVideo },
+
+    "/api/admin/reports": {
+      GET: (req: Request) => {
+        if (!isAdmin(req)) return errorResponse(404, "Not found");
+        return jsonResponse(
+          { reports: db.listReports(ADMIN_REPORT_LIMIT) },
+          { headers: { "Cache-Control": NO_STORE } },
+        );
+      },
+    },
+
+    "/api/admin/videos/:id": { DELETE: adminDeleteVideo },
+  };
+
+  return {
+    routes,
+    pruneRateLimits: (now = Date.now()) => {
+      for (const limiter of allLimiters) limiter.prune(now);
+    },
+  };
+}
