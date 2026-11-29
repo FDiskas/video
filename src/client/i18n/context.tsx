@@ -1,7 +1,7 @@
 import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from "react";
 import { type LanguageCode, setTranslateLanguage, translate } from "./translate";
 
-const STORAGE_KEY = "srautas.lang";
+const STORAGE_KEY = "video.lang";
 
 function getInitialLanguage(): LanguageCode {
   try {

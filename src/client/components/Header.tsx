@@ -47,7 +47,7 @@ export function Header({
             </svg>
           </div>
           <div>
-            <span className="font-display text-lg font-extrabold tracking-tight text-foreground">
+            <span className="font-display text-xl font-bold tracking-wide text-foreground">
               {t.appName}
             </span>
             <span className="ml-2 hidden rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-primary sm:inline-block">

@@ -67,7 +67,7 @@ export function GalleryPage({
               {t.heroBadge}
             </Badge>
 
-            <h1 className="font-display text-3xl font-extrabold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
+            <h1 className="font-display text-4xl font-bold leading-[1.08] tracking-normal text-foreground sm:text-5xl lg:text-6xl">
               {t.heroTitle}
             </h1>
 

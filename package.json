@@ -1,6 +1,7 @@
 {
-  "name": "srautas",
+  "name": "video",
   "version": "1.0.0",
+  "homepage": "https://video.coders.lt",
   "private": true,
   "type": "module",
   "scripts": {

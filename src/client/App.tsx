@@ -10,7 +10,7 @@ import { trackerWs } from "./lib/ws-client";
 import { GalleryPage } from "./pages/GalleryPage";
 import { WatchPage } from "./pages/WatchPage";
 
-const THEME_KEY = "srautas.theme";
+const THEME_KEY = "video.theme";
 
 function getVideoIdFromPath(pathname: string): string | null {
   const match = /^\/v\/([^/]+)$/.exec(pathname);
@@ -27,7 +27,7 @@ function getInitialTheme(): "dark" | "light" {
   return "dark";
 }
 
-function SrautasAppInner() {
+function VideoAppInner() {
   const [theme, setTheme] = useState<"dark" | "light">(getInitialTheme);
   const [activeVideoId, setActiveVideoId] = useState<string | null>(() =>
     getVideoIdFromPath(window.location.pathname),
@@ -38,7 +38,6 @@ function SrautasAppInner() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mySeedsOpen, setMySeedsOpen] = useState(false);
 
-  // Apply dark/light theme class
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
@@ -49,19 +48,16 @@ function SrautasAppInner() {
     }
   }, [theme]);
 
-  // Pre-register Service Worker on app boot
   useEffect(() => {
     void ensureServiceWorker();
   }, []);
 
-  // Track active local seeding sessions
   useEffect(() => {
     return swarmManager.subscribe(() => {
       setActiveSeedIds(swarmManager.listActiveIds());
     });
   }, []);
 
-  // Browser history navigation
   useEffect(() => {
     const onPopState = () => {
       setActiveVideoId(getVideoIdFromPath(window.location.pathname));
@@ -186,7 +182,7 @@ function SrautasAppInner() {
 export function App() {
   return (
     <I18nProvider>
-      <SrautasAppInner />
+      <VideoAppInner />
     </I18nProvider>
   );
 }

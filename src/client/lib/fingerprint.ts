@@ -1,4 +1,5 @@
 const SAMPLE_BYTES = 256 * 1024; // 256 KB per sample point
+const FINGERPRINT_VERSION_PREFIX = "video-v1";
 
 /**
  * Computes a fast, collision-resistant SHA-256 fingerprint of arbitrarily huge files (even 50+ GB)
@@ -6,7 +7,7 @@ const SAMPLE_BYTES = 256 * 1024; // 256 KB per sample point
  */
 export async function computeFileFingerprint(file: Blob): Promise<string> {
   const size = file.size;
-  const header = new TextEncoder().encode(`srautas-v1:${size}:`);
+  const header = new TextEncoder().encode(`${FINGERPRINT_VERSION_PREFIX}:${size}:`);
 
   const slices: Promise<ArrayBuffer>[] = [];
   if (size <= SAMPLE_BYTES * 3) {

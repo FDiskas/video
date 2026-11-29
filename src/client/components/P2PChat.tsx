@@ -7,7 +7,9 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
-const NICK_KEY = "srautas.chatNick";
+const NICK_KEY = "video.chatNick";
+const NICK_SUFFIX_MIN = 1000;
+const NICK_SUFFIX_RANGE = 9000;
 
 function getInitialNick(): string {
   try {
@@ -16,7 +18,7 @@ function getInitialNick(): string {
   } catch {
     // ignore
   }
-  const generated = `Peer-${Math.floor(1000 + Math.random() * 9000)}`;
+  const generated = `Peer-${Math.floor(NICK_SUFFIX_MIN + Math.random() * NICK_SUFFIX_RANGE)}`;
   try {
     localStorage.setItem(NICK_KEY, generated);
   } catch {

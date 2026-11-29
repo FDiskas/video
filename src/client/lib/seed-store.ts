@@ -17,7 +17,7 @@ export interface SavedSeedRecord {
   fileHandle?: FileSystemFileHandle;
 }
 
-const DB_NAME = "srautas-seeds-db";
+const DB_NAME = "video-seeds-db";
 const STORE_NAME = "seeds";
 const DB_VERSION = 1;
 

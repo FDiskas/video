@@ -9,12 +9,13 @@ import { SwarmTracker, type WsConnectionData } from "./tracker";
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_HOST = "0.0.0.0";
+const DEFAULT_DB_PATH = "./data/video.sqlite";
 const MAX_UPLOADS_PER_HOUR = 30;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
 const HOST = process.env.HOST?.trim() || DEFAULT_HOST;
-const DB_PATH = process.env.DB_PATH ?? "./data/srautas.sqlite";
+const DB_PATH = process.env.DB_PATH ?? DEFAULT_DB_PATH;
 const IS_DEV = process.env.NODE_ENV !== "production";
 
 const db = new VideoDatabase(DB_PATH);

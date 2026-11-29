@@ -1,12 +1,12 @@
 /**
  * Disk-backed piece storage using Origin Private File System (OPFS).
- * Stores downloaded pieces as individual files under `/srautas-cache/<videoId>/<pieceIndex>`
+ * Stores downloaded pieces as individual files under `/video-cache/<videoId>/<pieceIndex>`
  * so multi-GB videos never bloat browser RAM and viewers can immediately re-seed cached pieces.
  *
  * Falls back to a bounded in-memory LRU cache if OPFS is unavailable (e.g., restricted private mode).
  */
 
-const ROOT_DIR = "srautas-cache";
+const ROOT_DIR = "video-cache";
 const FALLBACK_MAX_BYTES = 128 * 1024 * 1024; // 128 MB fallback cap
 
 export class OpfsPieceStore {
