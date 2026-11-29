@@ -1,0 +1,23 @@
+{
+  "coders": {
+    "PreToolUse": [
+      {
+        "matcher": "replace_file_content|edit_file|write_to_file|write_file|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh ./hooks/pre-edit.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "sh ./hooks/session-start.sh",
+        "timeout": 60
+      }
+    ]
+  }
+}

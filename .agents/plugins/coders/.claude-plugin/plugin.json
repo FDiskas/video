@@ -1,0 +1,19 @@
+{
+  "name": "coders",
+  "version": "0.2.1",
+  "description": "Front-end development kit: clean-code TypeScript skills, a Next.js skill, persistent project memory, design grilling and domain modeling (glossary and ADRs), and session rules for reporting style and process cleanup.",
+  "author": {
+    "name": "Vytenis Kuciauskas"
+  },
+  "license": "MIT",
+  "keywords": [
+    "typescript",
+    "clean-code",
+    "nextjs",
+    "memory",
+    "frontend",
+    "ddd",
+    "adr",
+    "planning"
+  ]
+}

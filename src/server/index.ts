@@ -3,16 +3,23 @@ import { resolve } from "node:path";
 import indexHtml from "../client/index.html";
 import type { IceConfigResponse, PublicOrUnlistedVideo } from "../shared/types";
 import { VideoDatabase } from "./db";
+import { formatServerListenLines } from "./network";
 import { SlidingWindowRateLimiter, validateCreateVideoPayload } from "./rate-limit";
 import { SwarmTracker, type WsConnectionData } from "./tracker";
 
-const PORT = Number(process.env.PORT ?? 3000);
+const DEFAULT_PORT = 3000;
+const DEFAULT_HOST = "0.0.0.0";
+const MAX_UPLOADS_PER_HOUR = 30;
+const ONE_HOUR_MS = 60 * 60 * 1000;
+
+const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
+const HOST = process.env.HOST?.trim() || DEFAULT_HOST;
 const DB_PATH = process.env.DB_PATH ?? "./data/srautas.sqlite";
 const IS_DEV = process.env.NODE_ENV !== "production";
 
 const db = new VideoDatabase(DB_PATH);
 const tracker = new SwarmTracker();
-const createVideoLimiter = new SlidingWindowRateLimiter(30, 60 * 60 * 1000); // 30 / hour / IP
+const createVideoLimiter = new SlidingWindowRateLimiter(MAX_UPLOADS_PER_HOUR, ONE_HOUR_MS);
 
 async function buildServiceWorker(): Promise<string> {
   const swEntry = resolve(import.meta.dir, "../sw/stream-sw.ts");
@@ -83,6 +90,7 @@ function withLiveStats<T extends { id: string; seederCount: number; peerCount: n
 }
 
 const server = Bun.serve<WsConnectionData>({
+  hostname: HOST,
   port: PORT,
   development: IS_DEV
     ? {
@@ -203,4 +211,5 @@ const server = Bun.serve<WsConnectionData>({
   },
 });
 
-console.log(`Srautas server listening on http://localhost:${server.port}`);
+const listenLines = formatServerListenLines(server.hostname ?? HOST, server.port ?? PORT);
+console.log(`Server listening:\n${listenLines.join("\n")}`);
