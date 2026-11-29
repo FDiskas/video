@@ -1,14 +1,28 @@
 import { Film, Radio, Search, SlidersHorizontal, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { type PublicOrUnlistedVideo, compareBySeedersThenNewest } from "../../shared/types";
+import { GalleryPagination } from "../components/GalleryPagination";
 import { VideoCard } from "../components/VideoCard";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Switch } from "../components/ui/switch";
 import { useI18n } from "../i18n/context";
+import { paginate } from "../lib/pagination";
 
 type SortMode = "newest" | "seeders" | "size";
+
+/** Divides evenly into the 1-, 2- and 3-column grid layouts. */
+const VIDEOS_PER_PAGE = 12;
+
+const SORT_COMPARATORS: Record<
+  SortMode,
+  (a: PublicOrUnlistedVideo, b: PublicOrUnlistedVideo) => number
+> = {
+  seeders: compareBySeedersThenNewest,
+  size: (a, b) => b.fileSize - a.fileSize,
+  newest: (a, b) => b.createdAt - a.createdAt,
+};
 
 interface GalleryPageProps {
   videos: PublicOrUnlistedVideo[];
@@ -31,6 +45,25 @@ export function GalleryPage({
   const [query, setQuery] = useState("");
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortMode>("seeders");
+  const [requestedPage, setRequestedPage] = useState(1);
+  const gridSectionRef = useRef<HTMLElement>(null);
+
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    setRequestedPage(1);
+  };
+  const changeOnlineOnly = (value: boolean) => {
+    setOnlineOnly(value);
+    setRequestedPage(1);
+  };
+  const changeSortBy = (value: SortMode) => {
+    setSortBy(value);
+    setRequestedPage(1);
+  };
+  const changePage = (value: number) => {
+    setRequestedPage(value);
+    gridSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -44,14 +77,11 @@ export function GalleryPage({
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      if (sortBy === "seeders") return compareBySeedersThenNewest(a, b);
-      if (sortBy === "size") {
-        return b.fileSize - a.fileSize;
-      }
-      return b.createdAt - a.createdAt;
-    });
+    return list.sort(SORT_COMPARATORS[sortBy]);
   }, [videos, query, onlineOnly, sortBy, activeSeedIds]);
+
+  // Live deletions can shrink the list, so paginate() clamps the requested page.
+  const { items: pageVideos, page, pageCount } = paginate(filtered, requestedPage, VIDEOS_PER_PAGE);
 
   return (
     <div>
@@ -95,13 +125,13 @@ export function GalleryPage({
       </section>
 
       {/* Gallery controls & grid */}
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <section ref={gridSectionRef} className="mx-auto max-w-7xl scroll-mt-20 px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => changeQuery(e.target.value)}
               placeholder={t.searchPlaceholder}
               className="pl-9"
             />
@@ -109,7 +139,7 @@ export function GalleryPage({
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium">
-              <Switch id="filter-online" checked={onlineOnly} onCheckedChange={setOnlineOnly} />
+              <Switch id="filter-online" checked={onlineOnly} onCheckedChange={changeOnlineOnly} />
               <label htmlFor="filter-online" className="cursor-pointer">
                 {t.filterOnlineOnly}
               </label>
@@ -119,7 +149,7 @@ export function GalleryPage({
               <SlidersHorizontal className="size-3.5 text-muted-foreground" />
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortMode)}
+                onChange={(e) => changeSortBy(e.target.value as SortMode)}
                 className="bg-transparent font-medium text-foreground focus:outline-none cursor-pointer"
               >
                 <option value="seeders" className="bg-card text-foreground">
@@ -164,16 +194,19 @@ export function GalleryPage({
             )}
           </div>
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((video) => (
-              <VideoCard
-                key={video.id}
-                video={video}
-                isLocalSeeder={activeSeedIds.includes(video.id)}
-                onSelect={onSelectVideo}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {pageVideos.map((video) => (
+                <VideoCard
+                  key={video.id}
+                  video={video}
+                  isLocalSeeder={activeSeedIds.includes(video.id)}
+                  onSelect={onSelectVideo}
+                />
+              ))}
+            </div>
+            <GalleryPagination page={page} pageCount={pageCount} onPageChange={changePage} />
+          </>
         )}
       </section>
     </div>

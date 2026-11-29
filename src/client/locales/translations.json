@@ -59,6 +59,22 @@
     "lt": "Didžiausi failai",
     "en": "Largest files"
   },
+  "paginationLabel": {
+    "lt": "Galerijos puslapiai",
+    "en": "Gallery pages"
+  },
+  "paginationPrevious": {
+    "lt": "Ankstesnis puslapis",
+    "en": "Previous page"
+  },
+  "paginationNext": {
+    "lt": "Kitas puslapis",
+    "en": "Next page"
+  },
+  "paginationPage": {
+    "lt": "{page} puslapis",
+    "en": "Page {page}"
+  },
   "seederCount": {
     "lt": {
       "one": "{count} seederis",
