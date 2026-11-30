@@ -211,6 +211,11 @@ export class VideoSwarmSession {
     return Boolean(this.localFile);
   }
 
+  /** True while this session holds every piece and shares them, so it may outlive the watch page. */
+  get seedsInBackground(): boolean {
+    return this.seedingEnabled && this.bitfield.isComplete;
+  }
+
   get isEncrypted(): boolean {
     return Boolean(this.encryption);
   }

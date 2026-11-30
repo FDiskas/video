@@ -1,6 +1,9 @@
 import { type EncryptionContext, fromBase64Url, importKeyFromBase64Url } from "./crypto";
 import { computeFileFingerprint } from "./fingerprint";
+import { OpfsPieceStore, removeCachedPieces } from "./opfs";
+import { hasP2pConsent } from "./p2p-consent";
 import { VideoSwarmSession, swarmManager } from "./p2p-engine";
+import { fetchPieceHashes } from "./piece-hashes";
 import {
   readSourceCopy,
   removeSourceCopy,
@@ -54,6 +57,39 @@ async function startSeeding(seed: SavedSeedRecord, file: File): Promise<void> {
   });
   swarmManager.register(session);
   await session.start();
+}
+
+/**
+ * Starts seeding a video this browser downloaded earlier, from the pieces in OPFS.
+ * A copy with missing pieces is forgotten, because nothing is left to seed.
+ */
+async function startDownloadedCopy(seed: SavedSeedRecord): Promise<ResumeOutcome> {
+  if (swarmManager.get(seed.videoId)) return "started";
+
+  const cachedPieces = await new OpfsPieceStore(seed.videoId).init();
+  if (cachedPieces.length < seed.pieceCount) {
+    await forgetSeed(seed.videoId);
+    return "missing";
+  }
+
+  const encryption = await loadEncryption(seed);
+  const pieceHashes = await fetchPieceHashes(seed.videoId, seed.pieceCount);
+  // A watch page may have opened the same video while the cache was read.
+  if (swarmManager.get(seed.videoId)) return "started";
+
+  const session = new VideoSwarmSession({
+    videoId: seed.videoId,
+    fileSize: seed.fileSize,
+    pieceSize: seed.pieceSize,
+    pieceCount: seed.pieceCount,
+    fileName: seed.fileName,
+    mimeType: seed.mimeType,
+    encryption,
+    pieceHashes,
+  });
+  swarmManager.register(session);
+  await session.start();
+  return "started";
 }
 
 /** Copies the original into OPFS in the background, so the next reload needs no prompt. */
@@ -125,6 +161,11 @@ async function reportFailureAsMissing(
  */
 export function resumeSeedWithPrompt(seed: SavedSeedRecord): Promise<ResumeOutcome> {
   return reportFailureAsMissing(seed, async () => {
+    if (seed.isDownloadedCopy) {
+      const copyOutcome = await startDownloadedCopy(seed);
+      if (copyOutcome === "started") await markActive(seed);
+      return copyOutcome;
+    }
     const original = seed.fileHandle ? await requestHandleFile(seed.fileHandle) : null;
     const outcome = original
       ? await startFromOriginal(seed, original)
@@ -209,7 +250,12 @@ async function autoResumeSeeds(): Promise<AutoResumeResult> {
   const needsUser: SavedSeedRecord[] = [];
 
   for (const seed of kept) {
-    if (seed.paused || swarmManager.get(seed.videoId)?.isLocalSeeder) continue;
+    if (seed.paused) continue;
+    if (seed.isDownloadedCopy) {
+      if (hasP2pConsent()) await reportFailureAsMissing(seed, () => startDownloadedCopy(seed));
+      continue;
+    }
+    if (swarmManager.get(seed.videoId)?.isLocalSeeder) continue;
     const outcome = await reportFailureAsMissing(seed, () => resumeSeedSilently(seed));
     if (outcome !== "started") needsUser.push(seed);
   }
@@ -221,9 +267,10 @@ export async function pauseSeed(seed: SavedSeedRecord): Promise<void> {
   await saveSeedRecord({ ...seed, paused: true });
 }
 
-/** Stops seeding and deletes the saved record and the OPFS copy. */
+/** Stops seeding and deletes the saved record, the OPFS source copy and the cached pieces. */
 export async function forgetSeed(videoId: string): Promise<void> {
   swarmManager.stop(videoId);
   await removeSeedRecord(videoId);
   await removeSourceCopy(videoId);
+  await removeCachedPieces(videoId);
 }

@@ -80,7 +80,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         title: "5. Ką mato kiti dalyviai",
         paragraphs: [
           "Prieš prisijungdama prie video P2P tinklo, naršyklė paklausia jūsų sutikimo. Jūsų pasirinkimą įsimename šioje naršyklėje. Kai žiūrite arba dalinate video, jūsų naršyklė jungiasi tiesiogiai su kitomis to paties video naršyklėmis. Todėl kiti to video dalyviai mato jūsų viešą IP adresą, o kai kuriuose tinkluose – ir vietinį IP adresą. Tai neišvengiama P2P ryšio savybė.",
-          "Žiūrėdami video, jūs taip pat dalinatės jau gautais jo gabalais su kitais žiūrovais. Tai galite išjungti jungikliu „Dalintis su kitais“ video puslapyje.",
+          "Žiūrėdami video, jūs taip pat dalinatės jau gautais jo gabalais su kitais žiūrovais. Kai atsisiunčiate visą video, jūsų naršyklė gali toliau jį dalinti, net jei išeinate iš video puslapio ar vėliau vėl atidarote svetainę, kol naršyklė atidaryta; tam šioje naršyklėje (IndexedDB ir OPFS) saugomi video gabalai ir jo aprašas. Tai galite išjungti jungikliu „Dalintis su kitais“ video puslapyje, o išsaugotą kopiją pašalinti per „Mano seedai“.",
           "Šifruoto video kambarį gali matyti tik tie, kurie turi raktą: serveris įleidžia tik naršykles, pateikusias iš rakto gautą prieigos žetoną. Vis dėlto kiekvienas rakto turėtojas mato kitų dalyvių IP adresus.",
           "Jei video puslapyje matote režimą „Slėpti mano IP“ ir jį įjungiate, visas srautas eina per relay (TURN) serverį, o kiti dalyviai mato tik jo adresą.",
         ],
@@ -105,7 +105,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         ],
         items: [
           "localStorage: tema, kalba, pokalbio slapyvardis, ar matėte šį pranešimą, ar sutikote jungtis prie P2P tinklo, „Slėpti mano IP“ nustatymas.",
-          "IndexedDB: jūsų įkeltų ir dalinamų video sąrašas, savininko žetonai ir šifruotų video raktai.",
+          "IndexedDB: jūsų įkeltų, atsisiųstų ir dalinamų video sąrašas, savininko žetonai ir šifruotų video raktai.",
           "OPFS (privati naršyklės failų sistema): atsisiųsti video gabalai ir jūsų dalinamų failų kopijos, kad dalinimas tęstųsi po perkrovimo.",
           "Service Worker: leidžia naršyklei rodyti video, kol jis siunčiamas iš kitų dalyvių.",
         ],
@@ -239,7 +239,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         title: "5. What other peers can see",
         paragraphs: [
           "Before your browser joins the P2P network of a video, it asks for your consent. This browser remembers your choice. When you watch or seed a video, your browser connects directly to the other browsers of the same video. So the other peers of that video can see your public IP address, and on some networks also your local IP address. This is how P2P connections work.",
-          "While you watch a video, you also share the pieces you already have with other viewers. You can turn this off with the “Re-seed to swarm” switch on the video page.",
+          "While you watch a video, you also share the pieces you already have with other viewers. Once you have downloaded the whole video, your browser keeps sharing it, even after you leave the video page and when you open the site again, for as long as the browser is open. For this, the browser stores the video pieces and its description (IndexedDB and OPFS). You can turn this off with the “Re-seed to swarm” switch on the video page, and delete the saved copy under “My Seeds”.",
           "Only key holders can enter the room of an encrypted video: the server admits only browsers that present an access token derived from the key. Every key holder can still see the IP addresses of the other peers.",
           "If the video page shows the “Hide my IP” option and you turn it on, all traffic goes through the relay (TURN) server, and other peers see only the relay address.",
         ],
@@ -264,7 +264,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         ],
         items: [
           "localStorage: theme, language, chat nickname, whether you saw this notice, whether you agreed to join the P2P network, the “Hide my IP” setting.",
-          "IndexedDB: the list of videos you uploaded or seed, owner tokens and keys of encrypted videos.",
+          "IndexedDB: the list of videos you uploaded, downloaded or seed, owner tokens and keys of encrypted videos.",
           "OPFS (the private file system of the browser): downloaded video pieces and copies of the files you seed, so seeding continues after a reload.",
           "Service Worker: lets the browser play a video while it still arrives from other peers.",
         ],

@@ -508,8 +508,8 @@
     "en": "My Seeds"
   },
   "mySeedsDesc": {
-    "lt": "Šioje naršyklėje išsaugoti tavo įkelti arba seedinami video (IndexedDB).",
-    "en": "Videos you uploaded or seeded from this browser (stored in IndexedDB)."
+    "lt": "Šioje naršyklėje išsaugoti tavo įkelti, atsisiųsti arba seedinami video (IndexedDB). Atsisiųsti video seedinami toliau, kol naršyklė atidaryta.",
+    "en": "Videos you uploaded, downloaded or seeded from this browser (stored in IndexedDB). Downloaded videos keep seeding while the browser is open."
   },
   "mySeedsEmpty": {
     "lt": "Dar neturi išsaugotų seedų.",
@@ -578,6 +578,14 @@
   "badgeSeedingYou": {
     "lt": "Tu seedini",
     "en": "You are seeding"
+  },
+  "badgeDownloadedCopy": {
+    "lt": "Atsisiųsta kopija",
+    "en": "Downloaded copy"
+  },
+  "downloadedCopyGone": {
+    "lt": "Šios kopijos dalys naršyklėje nebeliko, todėl seedinti nebegalima.",
+    "en": "The pieces of this copy are no longer stored in this browser, so it cannot be seeded."
   },
   "themeDark": {
     "lt": "Tamsi tema",

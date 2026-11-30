@@ -10,6 +10,11 @@ function readConsent(): boolean {
   }
 }
 
+/** True when this browser already agreed to join swarms; background seeding needs it too. */
+export function hasP2pConsent(): boolean {
+  return readConsent();
+}
+
 function saveConsent(): void {
   try {
     localStorage.setItem(CONSENT_STORAGE_KEY, "1");

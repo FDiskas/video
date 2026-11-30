@@ -51,13 +51,19 @@ import {
   fromBase64Url,
   importKeyFromBase64Url,
 } from "../lib/crypto";
+import { createDownloadedCopyRecord, planDownloadedCopySave } from "../lib/downloaded-copy";
 import { computeFileFingerprint } from "../lib/fingerprint";
 import { getIceConfig, isRelayOnlyPreferred, setRelayOnlyPreferred } from "../lib/network-privacy";
 import { useP2pConsent } from "../lib/p2p-consent";
 import { type SwarmTelemetry, VideoSwarmSession, swarmManager } from "../lib/p2p-engine";
 import { fetchPieceHashes } from "../lib/piece-hashes";
 import { forgetSeed } from "../lib/seed-resume";
-import { type SavedSeedRecord, getSeedRecord } from "../lib/seed-store";
+import {
+  type SavedSeedRecord,
+  getSeedRecord,
+  removeSeedRecord,
+  saveSeedRecord,
+} from "../lib/seed-store";
 import { isServiceWorkerSupported } from "../lib/sw-bridge";
 import { formatBytes, formatDuration, formatRelativeTime, formatSpeed } from "../lib/utils";
 import { readRemoval } from "../lib/video-status";
@@ -323,7 +329,6 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
 
     let cancelled = false;
     let activeSession: VideoSwarmSession | null = null;
-    let createdHere = false;
 
     if (existing) {
       activeSession = existing;
@@ -342,7 +347,6 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         pieceHashes,
       });
       swarmManager.register(activeSession);
-      createdHere = true;
     }
 
     setSession(activeSession);
@@ -366,13 +370,36 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     return () => {
       cancelled = true;
       unsub();
-      // Keep local seeder sessions alive in background across SPA routes!
-      // Clean up pure viewer sessions when leaving the watch page.
-      if (createdHere && activeSession && !activeSession.isLocalSeeder) {
+      // A session that holds every piece keeps seeding in the background across SPA routes.
+      // Viewer sessions that are still downloading, or have seeding off, end with the page.
+      if (activeSession && !activeSession.isLocalSeeder && !activeSession.seedsInBackground) {
         swarmManager.stop(record.id);
       }
     };
   }, [record, meta, encryptionCtx, pieceHashes, p2pConsent.given]);
+
+  // 3. A finished download is remembered, so the next visit seeds it again from the OPFS cache
+  const isDownloadComplete = Boolean(
+    telemetry && !telemetry.isLocalSeeder && telemetry.completedPieces === telemetry.pieceCount,
+  );
+  const seedingEnabled = telemetry?.seedingEnabled ?? false;
+  useEffect(() => {
+    if (!isDownloadComplete || !record || !meta) return;
+    const next = planDownloadedCopySave(savedSeed, seedingEnabled, () =>
+      createDownloadedCopyRecord({ record, meta, keyBase64Url }),
+    );
+    if (!next) return;
+    void saveSeedRecord(next)
+      .then(() => setSavedSeed(next))
+      .catch(() => {});
+  }, [isDownloadComplete, seedingEnabled, record, meta, keyBase64Url, savedSeed]);
+
+  const clearDownloadedPieces = async () => {
+    await session?.clearOpfsCache();
+    if (!savedSeed?.isDownloadedCopy) return;
+    await removeSeedRecord(savedSeed.videoId).catch(() => {});
+    setSavedSeed(null);
+  };
 
   const handleUnlock = async (e: FormEvent) => {
     e.preventDefault();
@@ -871,7 +898,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
                         title={t.btnClearCache}
                         aria-label={t.btnClearCache}
                         className="-mr-1.5 -mt-1.5 size-7 shrink-0 text-muted-foreground hover:text-destructive"
-                        onClick={() => void session?.clearOpfsCache()}
+                        onClick={() => void clearDownloadedPieces()}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>

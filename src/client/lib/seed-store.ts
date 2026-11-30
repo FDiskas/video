@@ -7,7 +7,8 @@ export interface SavedSeedRecord {
   fileSize: number;
   pieceSize: number;
   pieceCount: number;
-  fingerprint: string;
+  /** Missing for downloaded copies: there is no original file to compare with. */
+  fingerprint?: string;
   fileName: string;
   mimeType: string;
   ownerToken?: string;
@@ -17,6 +18,8 @@ export interface SavedSeedRecord {
   fileHandle?: FileSystemFileHandle;
   /** Set when the user stops seeding by hand, so auto-resume leaves the video alone. */
   paused?: boolean;
+  /** A video this browser downloaded from the swarm; its pieces live in OPFS, not in a file. */
+  isDownloadedCopy?: boolean;
 }
 
 const DB_NAME = "video-seeds-db";

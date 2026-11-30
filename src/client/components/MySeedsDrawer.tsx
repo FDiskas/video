@@ -72,8 +72,15 @@ export function MySeedsDrawer({
   const handleResume = async (seed: SavedSeedRecord) => {
     setError(null);
     const outcome = await resumeSeedWithPrompt(seed);
-    const finalOutcome = outcome === "started" ? outcome : await resumeWithNewPick(seed);
-    if (finalOutcome === "fingerprint-mismatch") setError(t.fingerprintMismatch);
+    if (outcome === "started") {
+      await loadSeeds();
+      return;
+    }
+    if (seed.isDownloadedCopy) {
+      setError(t.downloadedCopyGone);
+    } else if ((await resumeWithNewPick(seed)) === "fingerprint-mismatch") {
+      setError(t.fingerprintMismatch);
+    }
     await loadSeeds();
   };
 
@@ -149,6 +156,11 @@ export function MySeedsDrawer({
                       </button>
                       <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground">
                         <span>{formatBytes(seed.fileSize)}</span>
+                        {seed.isDownloadedCopy && (
+                          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                            {t.badgeDownloadedCopy}
+                          </Badge>
+                        )}
                         {seed.visibility === "encrypted" ? (
                           <Badge variant="encrypted" className="px-1.5 py-0 text-[10px]">
                             <Lock className="size-2.5" />

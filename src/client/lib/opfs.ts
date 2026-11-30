@@ -9,6 +9,17 @@
 const ROOT_DIR = "video-cache";
 const FALLBACK_MAX_BYTES = 128 * 1024 * 1024; // 128 MB fallback cap
 
+/** Deletes every cached piece of a video, including its folder. */
+export async function removeCachedPieces(videoId: string): Promise<void> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    const cacheRoot = await root.getDirectoryHandle(ROOT_DIR);
+    await cacheRoot.removeEntry(videoId, { recursive: true });
+  } catch {
+    // Nothing cached, or OPFS is unavailable.
+  }
+}
+
 export class OpfsPieceStore {
   private readonly videoId: string;
   private dirHandle: FileSystemDirectoryHandle | null = null;
