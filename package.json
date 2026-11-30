@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "homepage": "https://video.coders.lt",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "dev": "NODE_ENV=development bun --hot src/server/index.ts",

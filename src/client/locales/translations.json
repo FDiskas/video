@@ -607,9 +607,9 @@
     "lt": "Trukmė",
     "en": "Duration"
   },
-  "footerOpenSource": {
-    "lt": "© 2026 · MIT licencija",
-    "en": "© 2026 · MIT license"
+  "footerCopyright": {
+    "lt": "© 2026 · Visos teisės saugomos",
+    "en": "© 2026 · All rights reserved"
   },
   "footerSourceCode": {
     "lt": "GitHub",

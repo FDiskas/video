@@ -51,7 +51,7 @@ export function Footer({ onOpenPrivacy }: FooterProps) {
           <span className="mx-2" aria-hidden="true">
             ·
           </span>
-          {t.footerOpenSource}
+          {t.footerCopyright}
         </p>
         <nav className="flex flex-wrap items-center justify-center gap-2">
           <LanguageSwitcher className="sm:hidden" />

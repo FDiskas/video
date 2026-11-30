@@ -219,4 +219,4 @@ tests/               bun test suites
 
 ## License
 
-[MIT](LICENSE)
+Proprietary. All rights reserved. See [LICENSE](LICENSE).
