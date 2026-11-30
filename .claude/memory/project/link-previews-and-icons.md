@@ -1,9 +1,9 @@
 ---
 name: link-previews-and-icons
 description: How /v/:id link previews (og/twitter tags, poster.jpg) and site icons work, and the Bun gotchas behind them.
-keywords: [og, opengraph, twitter, link-preview, poster, favicon, icon, htmlrewriter, seo, noindex, public-url]
+keywords: [robots, sitemap, og, opengraph, twitter, link-preview, poster, favicon, icon, htmlrewriter, seo, noindex, public-url]
 source: Vytenis Kuciauskas (chose client-made poster, 2026-11-29)
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 ### Rule / Fact
@@ -20,5 +20,6 @@ updated: 2026-11-29
 - Absolute `href="/x"` in `index.html` breaks the production build ("Could not resolve") — use `./` paths for anything inside `index.html`.
 - `HTMLRewriter` `setAttribute` escapes only `"`; escape `&`, `<`, `>` yourself (`escapeAttributeText`). `setInnerContent` escapes text itself.
 - If you add tags to the preview, add them to `index.html` first: the rewriter only changes existing tags.
+- `/robots.txt` and `/sitemap.xml` come from `src/server/crawler-routes.ts`. robots.txt closes `/api/` but keeps `Allow: /api/videos/*/poster.jpg`: Twitterbot obeys robots.txt, so a closed poster breaks the card. The sitemap lists only public videos.
 
 Related: [[security-hardening-decisions]], [[video-expiry-and-sprites]]

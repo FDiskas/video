@@ -5,6 +5,7 @@ import { createApiRoutes } from "./api-routes";
 import { buildClientBundle } from "./client-bundle";
 import { clientIpKey, resolveClientIp } from "./client-ip";
 import { loadServerConfig } from "./config";
+import { createCrawlerRoutes } from "./crawler-routes";
 import { VideoDatabase } from "./db";
 import { createFontRoutes } from "./fonts";
 import { BASE_SECURITY_HEADERS, documentHeaders, errorResponse, textResponse } from "./http";
@@ -144,6 +145,7 @@ const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
 
     ...(await createFontRoutes()),
     ...(await createSiteIconRoutes()),
+    ...createCrawlerRoutes({ db, publicUrl: config.publicUrl }),
     ...createNsfwModelRoutes(),
     ...api.routes,
   },
