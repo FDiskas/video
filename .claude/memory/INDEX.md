@@ -1,1 +1,1 @@
-- [project/](project/INDEX.md) — project facts and decisions not visible in code. tags: deploy, docker, dokploy, infrastructure, expiry, security, privacy, p2p, webrtc, streaming, og, link-preview, favicon
+- [project/](project/INDEX.md) — project facts and decisions not visible in code. tags: deploy, docker, dokploy, infrastructure, expiry, security, privacy, p2p, webrtc, streaming, og, link-preview, favicon, dsa, gdpr, moderation, nsfw

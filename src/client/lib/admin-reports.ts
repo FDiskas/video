@@ -1,24 +1,25 @@
-import type { AdminReport, ReportReason, VideoVisibility } from "../../shared/types";
+import type { AdminReport, ReportReason, VideoRemoval, VideoVisibility } from "../../shared/types";
 
 export interface ReportedVideo {
   videoId: string;
   title: string | null;
-  /** Null when the video was already deleted. */
-  visibility: VideoVisibility | null;
+  visibility: VideoVisibility;
   seederCount: number;
+  /** Set when the administrator removed the video; its reports stay as the record. */
+  removal: VideoRemoval | null;
   /** Newest first. */
   reports: AdminReport[];
   reasons: ReportReason[];
   latestReportAt: number;
 }
 
-function isDeleted(video: ReportedVideo): boolean {
-  return video.visibility === null;
+function isRemoved(video: ReportedVideo): boolean {
+  return video.removal !== null;
 }
 
-/** Videos that still exist come first; inside each group the newest report wins. */
+/** Videos that still wait for a decision come first; inside each group the newest report wins. */
 function compareReportedVideos(a: ReportedVideo, b: ReportedVideo): number {
-  return Number(isDeleted(a)) - Number(isDeleted(b)) || b.latestReportAt - a.latestReportAt;
+  return Number(isRemoved(a)) - Number(isRemoved(b)) || b.latestReportAt - a.latestReportAt;
 }
 
 function toReportedVideo(reports: AdminReport[]): ReportedVideo {
@@ -29,6 +30,7 @@ function toReportedVideo(reports: AdminReport[]): ReportedVideo {
     title: latest.videoTitle,
     visibility: latest.videoVisibility,
     seederCount: latest.seederCount,
+    removal: latest.removal,
     reports: newestFirst,
     reasons: [...new Set(newestFirst.map((report) => report.reason))],
     latestReportAt: latest.createdAt,

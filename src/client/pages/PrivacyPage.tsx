@@ -1,43 +1,26 @@
 import { ArrowLeft, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
-import {
-  OWNER_TTL_DAYS,
-  REPORT_TTL_DAYS,
-  type SiteInfoResponse,
-  VIDEO_TTL_DAYS,
-} from "../../shared/types";
+import { useEffect } from "react";
+import { OWNER_TTL_DAYS, REPORT_TTL_DAYS, VIDEO_TTL_DAYS } from "../../shared/types";
 import { Button } from "../components/ui/button";
 import { useI18n } from "../i18n/context";
 import { withParams } from "../i18n/translate";
+import { useSiteInfo } from "../lib/use-site-info";
 import { PRIVACY_DOCUMENTS, PRIVACY_LAST_UPDATED } from "../locales/privacy";
 
 interface PrivacyPageProps {
   onBack: () => void;
 }
 
-const EMPTY_SITE_INFO: SiteInfoResponse = { operatorName: null, operatorEmail: null };
-
-function useSiteInfo(): SiteInfoResponse {
-  const [info, setInfo] = useState(EMPTY_SITE_INFO);
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/site-info")
-      .then((res) => (res.ok ? (res.json() as Promise<SiteInfoResponse>) : EMPTY_SITE_INFO))
-      .then((data) => {
-        if (!cancelled) setInfo(data);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return info;
-}
-
 export function PrivacyPage({ onBack }: PrivacyPageProps) {
   const { t, language } = useI18n();
   const doc = PRIVACY_DOCUMENTS[language];
   const { operatorName, operatorEmail } = useSiteInfo();
+
+  // A link from another tab (e.g. /privacy#rules) arrives before the sections exist.
+  useEffect(() => {
+    const sectionId = window.location.hash.slice(1);
+    if (sectionId) document.getElementById(sectionId)?.scrollIntoView();
+  }, []);
 
   useEffect(() => {
     const previousTitle = document.title;

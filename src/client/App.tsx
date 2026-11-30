@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PublicOrUnlistedVideo, ServerWsMessage } from "../shared/types";
-import { Footer } from "./components/Footer";
+import { Footer, type PrivacySection } from "./components/Footer";
 import { Header } from "./components/Header";
 import { MySeedsDrawer } from "./components/MySeedsDrawer";
 import { PrivacyNotice } from "./components/PrivacyNotice";
@@ -62,9 +62,14 @@ function VideoAppInner() {
     if (window.location.pathname + window.location.hash !== path) {
       window.history.pushState({}, "", path);
     }
-    const cleanPath = path.split("#")[0];
+    const [cleanPath, sectionId] = path.split("#");
     setRoute(routeFromPath(cleanPath));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    // The next frame sees the new page, so the section element exists.
+    requestAnimationFrame(() => {
+      const section = sectionId ? document.getElementById(sectionId) : null;
+      if (section) section.scrollIntoView({ behavior: "smooth" });
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+    });
   }, []);
 
   const handleVideoDeleted = useCallback(
@@ -133,7 +138,8 @@ function VideoAppInner() {
     };
   }, []);
 
-  const openPrivacy = () => navigate(PRIVACY_PATH);
+  const openPrivacy = (section?: PrivacySection) =>
+    navigate(section ? `${PRIVACY_PATH}#${section}` : PRIVACY_PATH);
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -146,7 +152,7 @@ function VideoAppInner() {
         onOpenMySeeds={() => setMySeedsOpen(true)}
       />
 
-      {route.page !== "privacy" && <PrivacyNotice onOpenPrivacy={openPrivacy} />}
+      {route.page !== "privacy" && <PrivacyNotice onOpenPrivacy={() => openPrivacy()} />}
       <RemovedSeedsNotice />
       <SeedResumeBanner />
 

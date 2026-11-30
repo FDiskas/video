@@ -18,6 +18,10 @@ export async function buildClientBundle(entry: string): Promise<ClientBundle> {
     entrypoints: [entry],
     target: "browser",
     minify: true,
+    // The NSFW check (tfjs) loads only when somebody uploads a video.
+    splitting: true,
+    // tfjs registers its backends and kernels in side-effect modules that Bun would drop.
+    ignoreDCEAnnotations: true,
     publicPath: "/",
     plugins: [tailwind],
     env: "PUBLIC_*",

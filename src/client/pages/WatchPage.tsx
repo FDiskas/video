@@ -27,9 +27,11 @@ import type {
   ClearVideoMeta,
   EncryptedVideoRecord,
   VideoRecord,
+  VideoRemoval,
 } from "../../shared/types";
 import { parseClearMeta } from "../../shared/video-validation";
 import { P2PChat } from "../components/P2PChat";
+import { RemovedVideoNotice } from "../components/RemovedVideoNotice";
 import { ReportDialog } from "../components/ReportDialog";
 import { StreamVideo } from "../components/StreamVideo";
 import { ToolbarAction } from "../components/ToolbarAction";
@@ -51,12 +53,14 @@ import {
 } from "../lib/crypto";
 import { computeFileFingerprint } from "../lib/fingerprint";
 import { getIceConfig, isRelayOnlyPreferred, setRelayOnlyPreferred } from "../lib/network-privacy";
+import { useP2pConsent } from "../lib/p2p-consent";
 import { type SwarmTelemetry, VideoSwarmSession, swarmManager } from "../lib/p2p-engine";
 import { fetchPieceHashes } from "../lib/piece-hashes";
 import { forgetSeed } from "../lib/seed-resume";
 import { type SavedSeedRecord, getSeedRecord } from "../lib/seed-store";
 import { isServiceWorkerSupported } from "../lib/sw-bridge";
 import { formatBytes, formatDuration, formatRelativeTime, formatSpeed } from "../lib/utils";
+import { readRemoval } from "../lib/video-status";
 
 interface WatchPageProps {
   videoId: string;
@@ -144,6 +148,33 @@ function useUnreadChatCount(session: VideoSwarmSession | null, isChatOpen: boole
   return isChatOpen ? 0 : countUnreadMessages(messages, lastSeenId);
 }
 
+/** Shown in the video stage until the viewer agrees to join the swarm. */
+function P2pConsentPrompt({ onAccept }: { onAccept: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <ShieldAlert className="size-8 text-primary" />
+      <h2 className="font-display text-lg font-bold text-white">{t.p2pConsentTitle}</h2>
+      <p className="max-w-lg text-sm text-white/75">{t.p2pConsentText}</p>
+      <Button onClick={onAccept}>
+        <Users className="size-4" />
+        {t.p2pConsentButton}
+      </Button>
+      <p className="text-xs text-white/60">
+        {t.p2pConsentRemembered}{" "}
+        <a
+          href="/privacy#peers"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2 hover:text-white"
+        >
+          {t.privacyLink}
+        </a>
+      </p>
+    </div>
+  );
+}
+
 /** Matches the Tailwind `lg` breakpoint, where the chat sits beside the video. */
 const SIDE_BY_SIDE_LAYOUT_QUERY = "(min-width: 64rem)";
 
@@ -165,6 +196,8 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
   const [meta, setMeta] = useState<ClearVideoMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [removal, setRemoval] = useState<VideoRemoval | null>(null);
+  const p2pConsent = useP2pConsent();
 
   const [savedSeed, setSavedSeed] = useState<SavedSeedRecord | null>(null);
   const [encryptionCtx, setEncryptionCtx] = useState<EncryptionContext | null>(null);
@@ -197,12 +230,15 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     let cancelled = false;
     setLoading(true);
     setNotFound(false);
+    setRemoval(null);
     setRecord(null);
     setMeta(null);
     setEncryptionCtx(null);
     setKeyBase64Url(null);
     setUnlockError(null);
     setStreamUrl(null);
+    setSession(null);
+    setTelemetry(null);
     setPieceHashes(null);
     setMetadataInvalid(false);
 
@@ -217,6 +253,9 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         setSavedSeed(localRecord);
 
         if (!res.ok) {
+          const decision = await readRemoval(res);
+          if (cancelled) return;
+          setRemoval(decision);
           setNotFound(true);
           setLoading(false);
           return;
@@ -279,11 +318,13 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     if (record.visibility === "encrypted" && !encryptionCtx) return;
     if (record.hasPieceHashes && !pieceHashes) return;
 
+    const existing = swarmManager.get(record.id);
+    if (!existing && !p2pConsent.given) return;
+
     let cancelled = false;
     let activeSession: VideoSwarmSession | null = null;
     let createdHere = false;
 
-    const existing = swarmManager.get(record.id);
     if (existing) {
       activeSession = existing;
       if (encryptionCtx && !existing.isEncrypted) {
@@ -331,7 +372,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
         swarmManager.stop(record.id);
       }
     };
-  }, [record, meta, encryptionCtx, pieceHashes]);
+  }, [record, meta, encryptionCtx, pieceHashes, p2pConsent.given]);
 
   const handleUnlock = async (e: FormEvent) => {
     e.preventDefault();
@@ -405,6 +446,8 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     );
   }
 
+  if (removal) return <RemovedVideoNotice removal={removal} onBack={onBack} />;
+
   if (notFound || !record) {
     return (
       <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-24 text-center">
@@ -472,6 +515,7 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
     !telemetry.isLocalSeeder &&
     telemetry.completedPieces < telemetry.pieceCount;
   const canClearCache = telemetry && !telemetry.isLocalSeeder && telemetry.cachedBytes > 0;
+  const needsP2pConsent = !p2pConsent.given && !session;
   const completedPct = telemetry
     ? Math.round((telemetry.completedPieces / Math.max(1, telemetry.pieceCount)) * 100)
     : 0;
@@ -573,6 +617,8 @@ export function WatchPage({ videoId, onBack, onDeleted }: WatchPageProps) {
           <div className="relative overflow-hidden rounded-2xl border border-border bg-black shadow-2xl">
             {streamUrl ? (
               <StreamVideo key={streamUrl} src={streamUrl} />
+            ) : needsP2pConsent ? (
+              <P2pConsentPrompt onAccept={p2pConsent.give} />
             ) : (
               <div className="flex aspect-video w-full items-center justify-center text-sm text-muted-foreground">
                 {t.streamInitializing}

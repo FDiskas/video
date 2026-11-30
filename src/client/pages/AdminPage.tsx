@@ -1,5 +1,6 @@
-import { LogOut, Moon, RefreshCw, ShieldCheck, Sun } from "lucide-react";
+import { AlertTriangle, LogOut, Moon, RefreshCw, ShieldCheck, Sun } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { AdminRemoveVideoDialog, type RemovalRequest } from "../components/AdminRemoveVideoDialog";
 import { AdminReportedVideoCard } from "../components/AdminReportedVideoCard";
 import { AdminStatsGrid } from "../components/AdminStatsGrid";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
@@ -11,11 +12,13 @@ import { withParams } from "../i18n/translate";
 import {
   AdminAccessDeniedError,
   type AdminData,
-  deleteVideoAsAdmin,
+  dismissReportsAsAdmin,
   forgetAdminToken,
   loadAdminData,
   readSavedAdminToken,
+  removeVideoAsAdmin,
   saveAdminToken,
+  saveModerationTemplate,
 } from "../lib/admin-api";
 import { type ReportedVideo, groupReportsByVideo } from "../lib/admin-reports";
 import { useTheme } from "../lib/use-theme";
@@ -77,17 +80,21 @@ function AdminDashboard({ token, onLogout, onAccessDenied }: AdminDashboardProps
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<ReportedVideo | null>(null);
   const reportedVideos = useMemo(() => groupReportsByVideo(data?.reports ?? []), [data]);
 
+  /** Returns true when the action worked; a failure is shown as `failureMessage`. */
   const runAdminAction = useCallback(
-    async (action: () => Promise<void>, failureMessage: string) => {
+    async (action: () => Promise<void>, failureMessage: string): Promise<boolean> => {
       try {
         await action();
         setError(null);
+        return true;
       } catch (err) {
         if (err instanceof AdminAccessDeniedError) onAccessDenied();
         else setError(failureMessage);
+        return false;
       }
     },
     [onAccessDenied],
@@ -103,14 +110,39 @@ function AdminDashboard({ token, onLogout, onAccessDenied }: AdminDashboardProps
     void reload();
   }, [reload]);
 
-  const handleDelete = async (video: ReportedVideo) => {
-    const title = video.title || video.videoId;
-    const question = video.visibility === null ? t.adminConfirmRemoveRecord : t.adminConfirmDelete;
-    if (!window.confirm(withParams(question, { title }))) return;
-    setDeletingId(video.videoId);
-    await runAdminAction(() => deleteVideoAsAdmin(token, video.videoId), t.adminDeleteFailed);
-    setDeletingId(null);
+  const runOnVideo = async (videoId: string, action: () => Promise<unknown>) => {
+    setBusyId(videoId);
+    await action();
+    setBusyId(null);
     await reload();
+  };
+
+  const handleRemove = async (
+    video: ReportedVideo,
+    { decision, saveAsTemplate }: RemovalRequest,
+  ) => {
+    await runOnVideo(video.videoId, async () => {
+      const removed = await runAdminAction(
+        () => removeVideoAsAdmin(token, video.videoId, decision),
+        t.adminDeleteFailed,
+      );
+      if (removed && saveAsTemplate) {
+        await runAdminAction(
+          () => saveModerationTemplate(token, decision.reason, decision.message),
+          t.adminTemplateSaveFailed,
+        );
+      }
+    });
+    setRemoving(null);
+  };
+
+  const handleDismiss = async (video: ReportedVideo) => {
+    const title = video.title || video.videoId;
+    const question = video.removal ? t.adminConfirmRemoveRecord : t.adminConfirmDismiss;
+    if (!window.confirm(withParams(question, { title }))) return;
+    await runOnVideo(video.videoId, () =>
+      runAdminAction(() => dismissReportsAsAdmin(token, video.videoId), t.adminDismissFailed),
+    );
   };
 
   const themeToggleLabel = theme === "dark" ? t.themeLight : t.themeDark;
@@ -153,6 +185,11 @@ function AdminDashboard({ token, onLogout, onAccessDenied }: AdminDashboardProps
       {error && <p className="text-sm text-destructive">{error}</p>}
       {data && <AdminStatsGrid stats={data.stats} />}
 
+      <p className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-sm">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+        {t.adminUrgentNotice}
+      </p>
+
       <section className="space-y-3">
         <h2 className="font-display text-lg font-bold">{t.adminReportedVideos}</h2>
         {data && reportedVideos.length === 0 && (
@@ -162,11 +199,20 @@ function AdminDashboard({ token, onLogout, onAccessDenied }: AdminDashboardProps
           <AdminReportedVideoCard
             key={video.videoId}
             video={video}
-            deleting={deletingId === video.videoId}
-            onDelete={(target) => void handleDelete(target)}
+            busy={busyId === video.videoId}
+            onRemove={setRemoving}
+            onDismiss={(target) => void handleDismiss(target)}
           />
         ))}
       </section>
+
+      <AdminRemoveVideoDialog
+        video={removing}
+        templates={data?.templates ?? {}}
+        busy={busyId !== null}
+        onCancel={() => setRemoving(null)}
+        onConfirm={(request) => removing && void handleRemove(removing, request)}
+      />
     </div>
   );
 }

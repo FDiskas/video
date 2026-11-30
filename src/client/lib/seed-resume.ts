@@ -162,7 +162,11 @@ export async function startNewSeed(seed: SavedSeedRecord, original: File): Promi
 export interface RemovedSeed {
   videoId: string;
   title: string;
-  reason: Extract<VideoStatus, "expired" | "missing">;
+  status: Extract<VideoStatus, { kind: "expired" | "removed" | "missing" }>;
+}
+
+function isGone(status: VideoStatus): status is RemovedSeed["status"] {
+  return status.kind === "expired" || status.kind === "removed" || status.kind === "missing";
 }
 
 export interface AutoResumeResult {
@@ -190,9 +194,9 @@ async function removeGoneSeeds(
 
   for (const [index, seed] of seeds.entries()) {
     const status = statuses[index];
-    if (status === "expired" || status === "missing") {
+    if (isGone(status)) {
       await forgetSeed(seed.videoId);
-      removed.push({ videoId: seed.videoId, title: seed.title, reason: status });
+      removed.push({ videoId: seed.videoId, title: seed.title, status });
     } else {
       kept.push(seed);
     }

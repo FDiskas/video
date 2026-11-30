@@ -1,4 +1,12 @@
-import type { AdminReport, AdminReportsResponse, AdminStats } from "../../shared/types";
+import type {
+  AdminReport,
+  AdminReportsResponse,
+  AdminStats,
+  ModerationDecision,
+  ModerationTemplates,
+  ModerationTemplatesResponse,
+  ReportReason,
+} from "../../shared/types";
 
 const TOKEN_STORAGE_KEY = "video.adminToken";
 
@@ -13,6 +21,7 @@ export class AdminAccessDeniedError extends Error {
 export interface AdminData {
   stats: AdminStats;
   reports: AdminReport[];
+  templates: ModerationTemplates;
 }
 
 export function readSavedAdminToken(): string | null {
@@ -39,11 +48,19 @@ export function forgetAdminToken(): void {
   }
 }
 
-function adminFetch(token: string, path: string, init: RequestInit = {}): Promise<Response> {
+interface AdminRequest {
+  method?: "GET" | "PUT" | "DELETE";
+  body?: unknown;
+}
+
+function adminFetch(token: string, path: string, { method, body }: AdminRequest = {}) {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(path, {
-    ...init,
+    method,
     cache: "no-store",
-    headers: { Authorization: `Bearer ${token}` },
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
@@ -55,17 +72,46 @@ async function getAdminJson<T>(token: string, path: string): Promise<T> {
 }
 
 export async function loadAdminData(token: string): Promise<AdminData> {
-  const [stats, { reports }] = await Promise.all([
+  const [stats, { reports }, { templates }] = await Promise.all([
     getAdminJson<AdminStats>(token, "/api/admin/stats"),
     getAdminJson<AdminReportsResponse>(token, "/api/admin/reports"),
+    getAdminJson<ModerationTemplatesResponse>(token, "/api/admin/templates"),
   ]);
-  return { stats, reports };
+  return { stats, reports, templates };
 }
 
-/** Deletes the video and every report about it. Nothing left to delete counts as success. */
-export async function deleteVideoAsAdmin(token: string, videoId: string): Promise<void> {
+/**
+ * Removes the video and keeps its reports. Everybody who opens the video link then sees the
+ * decision. A video that is already gone counts as removed.
+ */
+export async function removeVideoAsAdmin(
+  token: string,
+  videoId: string,
+  decision: ModerationDecision,
+): Promise<void> {
   const res = await adminFetch(token, `/api/admin/videos/${encodeURIComponent(videoId)}`, {
     method: "DELETE",
+    body: decision,
   });
-  if (!res.ok && res.status !== 404) throw new Error(`Delete failed: ${res.status}`);
+  if (!res.ok && res.status !== 404) throw new Error(`Remove failed: ${res.status}`);
+}
+
+/** Deletes every report about the video; the video itself is not touched. */
+export async function dismissReportsAsAdmin(token: string, videoId: string): Promise<void> {
+  const res = await adminFetch(token, `/api/admin/reports/${encodeURIComponent(videoId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Dismiss failed: ${res.status}`);
+}
+
+export async function saveModerationTemplate(
+  token: string,
+  reason: ReportReason,
+  message: string,
+): Promise<void> {
+  const res = await adminFetch(token, `/api/admin/templates/${reason}`, {
+    method: "PUT",
+    body: { message },
+  });
+  if (!res.ok) throw new Error(`Template save failed: ${res.status}`);
 }

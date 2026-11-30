@@ -5,11 +5,14 @@ import type {
   AdminReport,
   AdminStats,
   EncryptedVideoRecord,
+  ModerationDecision,
+  ModerationTemplates,
   PublicOrUnlistedVideo,
   ReportReason,
   SpriteLayout,
   SpriteMeta,
   VideoRecord,
+  VideoRemoval,
   VideoVisibility,
 } from "../shared/types";
 import { previewImageUrl } from "./preview-image-files";
@@ -73,11 +76,6 @@ export interface NewReport {
 
 export type StoredReport = Omit<AdminReport, "seederCount">;
 
-interface ModerationDeletion {
-  videoDeleted: boolean;
-  reportsDeleted: number;
-}
-
 /** The admin stats that SQLite knows; live swarm numbers come from the tracker. */
 type StoredStats = Omit<AdminStats, "swarm">;
 
@@ -88,8 +86,32 @@ interface DbReportRow {
   details: string;
   contact: string;
   created_at: number;
-  visibility: VideoVisibility | null;
+  visibility: VideoVisibility;
   title: string | null;
+  removal_reason: ReportReason | null;
+  removal_message: string | null;
+  removed_at: number | null;
+}
+
+interface DbRemovalRow {
+  reason: ReportReason;
+  message: string;
+  removed_at: number;
+}
+
+function toRemoval(row: DbRemovalRow): VideoRemoval {
+  return { reason: row.reason, message: row.message, removedAt: row.removed_at };
+}
+
+function reportRemoval(row: DbReportRow): VideoRemoval | null {
+  if (row.removal_reason === null || row.removal_message === null || row.removed_at === null) {
+    return null;
+  }
+  return toRemoval({
+    reason: row.removal_reason,
+    message: row.removal_message,
+    removed_at: row.removed_at,
+  });
 }
 
 /** Keeps only the layout: the image itself lives in a sprite file, not in SQLite. */
@@ -159,6 +181,18 @@ export class VideoDatabase {
         contact TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS removed_videos (
+        id TEXT PRIMARY KEY,
+        visibility TEXT NOT NULL,
+        title TEXT,
+        reason TEXT NOT NULL,
+        message TEXT NOT NULL,
+        removed_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS moderation_templates (
+        reason TEXT PRIMARY KEY,
+        message TEXT NOT NULL
+      );
     `);
     this.addColumnIfMissing("piece_hashes", "BLOB");
     this.addColumnIfMissing("room_verifier", "TEXT");
@@ -171,6 +205,13 @@ export class VideoDatabase {
       CREATE INDEX IF NOT EXISTS idx_videos_last_seeded ON videos (last_seeded_at);
       CREATE INDEX IF NOT EXISTS idx_videos_owner_seen ON videos (owner_seen_at);
       CREATE INDEX IF NOT EXISTS idx_reports_created ON reports (created_at);
+      CREATE INDEX IF NOT EXISTS idx_reports_video ON reports (video_id);
+    `);
+    // Reports of videos deleted before reports were deleted together with their video.
+    this.db.run(`
+      DELETE FROM reports
+      WHERE video_id NOT IN (SELECT id FROM videos)
+        AND video_id NOT IN (SELECT id FROM removed_videos)
     `);
   }
 
@@ -266,19 +307,78 @@ export class VideoDatabase {
     return row?.piece_hashes ? new Uint8Array(row.piece_hashes) : null;
   }
 
-  deleteByOwner(id: string, ownerTokenHash: string): boolean {
-    const res = this.db
-      .query("DELETE FROM videos WHERE id = ? AND owner_token_hash = ?")
-      .run(id, ownerTokenHash);
-    return res.changes > 0;
+  /**
+   * Owner delete and expiry go through here, so the reports go with the video.
+   * Only a moderator removal keeps the reports, as the record of the decision.
+   * Call inside a transaction.
+   */
+  private removeVideoAndReports(id: string): void {
+    this.db.query("DELETE FROM videos WHERE id = ?").run(id);
+    this.db.query("DELETE FROM reports WHERE video_id = ?").run(id);
   }
 
-  /** Moderation: deletes a video without the owner token, and every report about it. */
-  deleteWithReports(id: string): ModerationDeletion {
-    return this.db.transaction(() => ({
-      videoDeleted: this.db.query("DELETE FROM videos WHERE id = ?").run(id).changes > 0,
-      reportsDeleted: this.db.query("DELETE FROM reports WHERE video_id = ?").run(id).changes,
-    }))();
+  /** Deletes the video and its reports when the owner token matches. */
+  deleteByOwner(id: string, ownerTokenHash: string): boolean {
+    return this.db.transaction(() => {
+      const owned = this.db
+        .query("SELECT 1 FROM videos WHERE id = ? AND owner_token_hash = ?")
+        .get(id, ownerTokenHash);
+      if (owned) this.removeVideoAndReports(id);
+      return Boolean(owned);
+    })();
+  }
+
+  /**
+   * Moderation: deletes the video without the owner token and leaves a permanent removal
+   * record with the decision. The reports stay, marked by that record.
+   * Returns the visibility of the removed video, or null when the id is unknown.
+   */
+  removeAsModerator(
+    id: string,
+    decision: ModerationDecision,
+    removedAt: number,
+  ): VideoVisibility | null {
+    return this.db.transaction((): VideoVisibility | null => {
+      const video = this.db.query("SELECT visibility, title FROM videos WHERE id = ?").get(id) as {
+        visibility: VideoVisibility;
+        title: string | null;
+      } | null;
+      if (!video) return null;
+      this.db
+        .query(`
+          INSERT OR REPLACE INTO removed_videos (id, visibility, title, reason, message, removed_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `)
+        .run(id, video.visibility, video.title, decision.reason, decision.message, removedAt);
+      this.db.query("DELETE FROM videos WHERE id = ?").run(id);
+      return video.visibility;
+    })();
+  }
+
+  getRemoval(id: string): VideoRemoval | null {
+    const row = this.db
+      .query("SELECT reason, message, removed_at FROM removed_videos WHERE id = ?")
+      .get(id) as DbRemovalRow | null;
+    return row ? toRemoval(row) : null;
+  }
+
+  /** Moderation: closes the reports of a video without removing it. Returns how many went. */
+  deleteReports(videoId: string): number {
+    return this.db.query("DELETE FROM reports WHERE video_id = ?").run(videoId).changes;
+  }
+
+  getModerationTemplates(): ModerationTemplates {
+    const rows = this.db.query("SELECT reason, message FROM moderation_templates").all() as {
+      reason: ReportReason;
+      message: string;
+    }[];
+    return Object.fromEntries(rows.map((row) => [row.reason, row.message]));
+  }
+
+  saveModerationTemplate(reason: ReportReason, message: string): void {
+    this.db
+      .query("INSERT OR REPLACE INTO moderation_templates (reason, message) VALUES (?, ?)")
+      .run(reason, message);
   }
 
   /** Records that the owner is still active. Returns false for a wrong id or token. */
@@ -313,10 +413,9 @@ export class VideoDatabase {
       const tombstone = this.db.query(
         "INSERT OR REPLACE INTO expired_videos (id, expired_at) VALUES (?, ?)",
       );
-      const remove = this.db.query("DELETE FROM videos WHERE id = ?");
       for (const { id } of rows) {
         tombstone.run(id, expiredAt);
-        remove.run(id);
+        this.removeVideoAndReports(id);
       }
       return rows.map(({ id, visibility }) => ({ id, visibility }));
     })();
@@ -338,11 +437,18 @@ export class VideoDatabase {
       .run(report.videoId, report.reason, report.details, report.contact, report.createdAt);
   }
 
+  /** Reports of existing videos and of videos that a moderator removed. */
   listReports(limit: number): StoredReport[] {
     const rows = this.db
       .query(`
-        SELECT r.id, r.video_id, r.reason, r.details, r.contact, r.created_at, v.visibility, v.title
-        FROM reports r LEFT JOIN videos v ON v.id = r.video_id
+        SELECT r.id, r.video_id, r.reason, r.details, r.contact, r.created_at,
+          COALESCE(v.visibility, m.visibility) AS visibility,
+          COALESCE(v.title, m.title) AS title,
+          m.reason AS removal_reason, m.message AS removal_message, m.removed_at
+        FROM reports r
+        LEFT JOIN videos v ON v.id = r.video_id
+        LEFT JOIN removed_videos m ON m.id = r.video_id
+        WHERE v.id IS NOT NULL OR m.id IS NOT NULL
         ORDER BY r.created_at DESC
         LIMIT ?
       `)
@@ -356,6 +462,7 @@ export class VideoDatabase {
       createdAt: row.created_at,
       videoVisibility: row.visibility,
       videoTitle: row.title,
+      removal: reportRemoval(row),
     }));
   }
 
@@ -378,7 +485,8 @@ export class VideoDatabase {
           (SELECT COUNT(*) FROM reports WHERE created_at >= $since) AS reports_last_day,
           (SELECT COUNT(DISTINCT r.video_id) FROM reports r JOIN videos v ON v.id = r.video_id)
             AS reported_videos,
-          (SELECT COUNT(*) FROM expired_videos) AS expired_videos
+          (SELECT COUNT(*) FROM expired_videos) AS expired_videos,
+          (SELECT COUNT(*) FROM removed_videos) AS removed_videos
       `)
       .get({ $since: reportsSince }) as {
       total_video_bytes: number;
@@ -386,6 +494,7 @@ export class VideoDatabase {
       reports_last_day: number;
       reported_videos: number;
       expired_videos: number;
+      removed_videos: number;
     };
 
     return {
@@ -395,6 +504,7 @@ export class VideoDatabase {
       reportsLastDay: counts.reports_last_day,
       reportedVideos: counts.reported_videos,
       expiredVideos: counts.expired_videos,
+      removedVideos: counts.removed_videos,
     };
   }
 

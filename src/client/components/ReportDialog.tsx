@@ -24,6 +24,7 @@ export function ReportDialog({ videoId, open, onOpenChange }: ReportDialogProps)
   const [reason, setReason] = useState<ReportReason>("illegal");
   const [details, setDetails] = useState("");
   const [contact, setContact] = useState("");
+  const [goodFaith, setGoodFaith] = useState(false);
   const [state, setState] = useState<SendState>("idle");
 
   const reasonLabels = reportReasonLabels(t);
@@ -32,6 +33,7 @@ export function ReportDialog({ videoId, open, onOpenChange }: ReportDialogProps)
     if (!nextOpen) {
       setDetails("");
       setContact("");
+      setGoodFaith(false);
       setState("idle");
     }
     onOpenChange(nextOpen);
@@ -39,8 +41,14 @@ export function ReportDialog({ videoId, open, onOpenChange }: ReportDialogProps)
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!goodFaith) return;
     setState("sending");
-    const payload: ReportPayload = { reason, details: details.trim(), contact: contact.trim() };
+    const payload: ReportPayload = {
+      reason,
+      details: details.trim(),
+      contact: contact.trim(),
+      goodFaith: true,
+    };
     try {
       const res = await fetch(`/api/videos/${encodeURIComponent(videoId)}/report`, {
         method: "POST",
@@ -127,6 +135,17 @@ export function ReportDialog({ videoId, open, onOpenChange }: ReportDialogProps)
               />
             </div>
 
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={goodFaith}
+                onChange={(e) => setGoodFaith(e.target.checked)}
+                className="mt-1 accent-primary"
+                required
+              />
+              {t.reportGoodFaith}
+            </label>
+
             {state === "failed" && (
               <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                 {t.reportFailed}
@@ -137,7 +156,11 @@ export function ReportDialog({ videoId, open, onOpenChange }: ReportDialogProps)
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
                 {t.btnCancel}
               </Button>
-              <Button type="submit" variant="destructive" disabled={state === "sending"}>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={state === "sending" || !goodFaith}
+              >
                 {t.btnSendReport}
               </Button>
             </div>

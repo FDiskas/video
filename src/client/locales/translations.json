@@ -300,16 +300,16 @@
     "en": "Details (optional)"
   },
   "reportContact": {
-    "lt": "El. paštas atsakymui (nebūtina)",
-    "en": "E-mail for a reply (optional)"
+    "lt": "El. paštas, jei reikėtų patikslinti (nebūtina)",
+    "en": "E-mail in case we need more details (optional)"
   },
   "btnSendReport": {
     "lt": "Siųsti pranešimą",
     "en": "Send report"
   },
   "reportSent": {
-    "lt": "Ačiū! Pranešimas išsiųstas.",
-    "en": "Thank you! The report was sent."
+    "lt": "Ačiū! Pranešimą gavome ir peržiūrėsime jį nedelsdami. Jei video pašalinsime, priežastį matysi atidaręs šio video nuorodą.",
+    "en": "Thank you! We received the report and will review it without delay. If we remove the video, you can see the reason when you open the video link."
   },
   "reportFailed": {
     "lt": "Nepavyko išsiųsti pranešimo. Bandyk vėliau.",
@@ -616,8 +616,8 @@
     "en": "GitHub"
   },
   "footerPrivacy": {
-    "lt": "Privatumas ir taisyklės",
-    "en": "Privacy & rules"
+    "lt": "Privatumo politika",
+    "en": "Privacy policy"
   },
   "adminTitle": {
     "lt": "Administravimas",
@@ -691,10 +691,6 @@
     "lt": "Pranešimų nėra.",
     "en": "No reports."
   },
-  "adminVideoDeleted": {
-    "lt": "Ištrintas",
-    "en": "Deleted"
-  },
   "adminUntitled": {
     "lt": "(be pavadinimo)",
     "en": "(untitled)"
@@ -733,20 +729,168 @@
     "lt": "Ištrinti video",
     "en": "Delete video"
   },
-  "adminConfirmDelete": {
-    "lt": "Ištrinti video „{title}“ ir visus pranešimus apie jį? To atšaukti negalima.",
-    "en": "Delete the video \"{title}\" and all reports about it? You cannot undo this."
+  "adminDeleteFailed": {
+    "lt": "Nepavyko ištrinti video.",
+    "en": "Could not delete the video."
+  },
+  "adminStatRemoved": {
+    "lt": "Pašalinta administratoriaus",
+    "en": "Removed by admin"
+  },
+  "adminUrgentNotice": {
+    "lt": "Jei pranešimas rodo vaikų seksualinio išnaudojimo medžiagą arba grėsmę žmogaus gyvybei ar saugumui, nedelsdamas pranešk policijai (tel. 112 arba epolicija.lt) ir užsirašyk video ID. Tokio turinio nesiųsk ir niekam neperduok.",
+    "en": "If a report points to child sexual abuse material or a threat to someone's life or safety, tell the police at once (phone 112 or epolicija.lt) and write down the video ID. Do not download or pass on such content."
+  },
+  "adminRemoveTitle": {
+    "lt": "Pašalinti video „{title}“",
+    "en": "Remove the video \"{title}\""
+  },
+  "adminRemoveDesc": {
+    "lt": "Video bus ištrintas, o pranešimai liks pažymėti kaip išspręsti. Šį pranešimą matys visi, kurie atidarys video nuorodą. To atšaukti negalima.",
+    "en": "The video is deleted and its reports stay, marked as resolved. Everybody who opens the video link sees this message. You cannot undo this."
+  },
+  "adminRemoveReason": {
+    "lt": "Priežasties kategorija",
+    "en": "Reason category"
+  },
+  "adminRemoveMessage": {
+    "lt": "Pranešimas lankytojams",
+    "en": "Message for visitors"
+  },
+  "adminSaveTemplate": {
+    "lt": "Išsaugoti šį tekstą kaip šios kategorijos šabloną",
+    "en": "Save this text as the template for this category"
+  },
+  "adminRemoveConfirm": {
+    "lt": "Pašalinti video",
+    "en": "Remove video"
+  },
+  "adminTemplateSaveFailed": {
+    "lt": "Video pašalintas, bet šablono išsaugoti nepavyko.",
+    "en": "The video was removed, but the template could not be saved."
+  },
+  "adminVideoRemoved": {
+    "lt": "Pašalintas",
+    "en": "Removed"
+  },
+  "adminRemovedOn": {
+    "lt": "Pašalinta {date}",
+    "en": "Removed on {date}"
+  },
+  "adminDismissReports": {
+    "lt": "Atmesti pranešimus",
+    "en": "Dismiss reports"
+  },
+  "adminConfirmDismiss": {
+    "lt": "Atmesti visus pranešimus apie „{title}“? Video liks.",
+    "en": "Dismiss all reports about \"{title}\"? The video stays."
   },
   "adminRemoveRecord": {
     "lt": "Pašalinti įrašą",
     "en": "Remove record"
   },
   "adminConfirmRemoveRecord": {
-    "lt": "Video „{title}“ jau ištrintas. Pašalinti pranešimus apie jį?",
-    "en": "The video \"{title}\" is already deleted. Remove its reports?"
+    "lt": "Pašalinti pranešimus apie „{title}“? Pašalinimo pranešimas video nuorodoje liks.",
+    "en": "Remove the reports about \"{title}\"? The removal message at the video link stays."
   },
-  "adminDeleteFailed": {
-    "lt": "Nepavyko ištrinti video.",
-    "en": "Could not delete the video."
+  "adminDismissFailed": {
+    "lt": "Nepavyko pašalinti pranešimų.",
+    "en": "Could not remove the reports."
+  },
+  "adminTemplateIllegal": {
+    "lt": "Video pašalintas, nes jame yra neteisėtas turinys, kurį draudžia įstatymai ir šios paslaugos taisyklės.",
+    "en": "The video was removed because it contains illegal content that the law and the rules of this service forbid."
+  },
+  "adminTemplateCopyright": {
+    "lt": "Video pašalintas gavus pranešimą, kad jis pažeidžia autorių teises.",
+    "en": "The video was removed after a notice that it infringes copyright."
+  },
+  "adminTemplateViolence": {
+    "lt": "Video pašalintas, nes jame yra smurtą, neapykantą ar priekabiavimą skatinantis turinys.",
+    "en": "The video was removed because it contains content that promotes violence, hate or harassment."
+  },
+  "adminTemplateSpam": {
+    "lt": "Video pašalintas kaip šlamštas arba apgaulingas turinys.",
+    "en": "The video was removed as spam or deceptive content."
+  },
+  "adminTemplateOther": {
+    "lt": "Video pašalintas, nes pažeidžia šios paslaugos naudojimosi taisykles.",
+    "en": "The video was removed because it breaks the rules of use of this service."
+  },
+  "reportGoodFaith": {
+    "lt": "Patvirtinu, kad pateikta informacija yra tiksli, o pranešimą teikiu sąžiningai.",
+    "en": "I confirm that the information in this report is accurate and that I submit it in good faith."
+  },
+  "videoRemovedTitle": {
+    "lt": "Video pašalintas administratoriaus sprendimu",
+    "en": "The administrator removed this video"
+  },
+  "videoRemovedOn": {
+    "lt": "Pašalinta {date}. Kategorija: {reason}.",
+    "en": "Removed on {date}. Category: {reason}."
+  },
+  "videoRemovedAppeal": {
+    "lt": "Jei manote, kad sprendimas neteisingas, rašykite {email}.",
+    "en": "If you think this decision is wrong, write to {email}."
+  },
+  "removedSeedModerated": {
+    "lt": "Administratorius pašalino video „{title}“: {message} Jo kopija šioje naršyklėje ištrinta.",
+    "en": "The administrator removed “{title}”: {message} Its copy in this browser was deleted."
+  },
+  "p2pConsentTitle": {
+    "lt": "Prisijungti prie P2P tinklo?",
+    "en": "Join the P2P network?"
+  },
+  "p2pConsentText": {
+    "lt": "Šis video siunčiamas tiesiai iš kitų žiūrovų naršyklių. Kai prisijungsi, kiti šio video dalyviai matys tavo IP adresą, o tavo naršyklė dalinsis jau gautais video gabalais su kitais. Dalinimąsi gali išjungti jungikliu „Dalintis su kitais“.",
+    "en": "This video comes directly from the browsers of other viewers. When you join, the other peers of this video can see your IP address, and your browser shares the pieces it already has with them. You can stop sharing with the “Re-seed to swarm” switch."
+  },
+  "p2pConsentButton": {
+    "lt": "Prisijungti prie P2P (kiti matys mano IP)",
+    "en": "Join P2P (others will see my IP)"
+  },
+  "p2pConsentRemembered": {
+    "lt": "Šį pasirinkimą įsiminsime šioje naršyklėje.",
+    "en": "This browser remembers your choice."
+  },
+  "uploadConsentIntro": {
+    "lt": "Patvirtinu, kad:",
+    "en": "I confirm that:"
+  },
+  "uploadConsentAge": {
+    "lt": "man yra ne mažiau kaip 14 metų;",
+    "en": "I am at least 14 years old;"
+  },
+  "uploadConsentRights": {
+    "lt": "turiu teisę dalintis šiuo turiniu: jis nepažeidžia autorių teisių ir kitų asmenų privatumo, nėra neteisėtas ir nėra skirtas tik suaugusiems (N-18);",
+    "en": "I have the right to share this content: it does not infringe copyright or the privacy of others, it is not illegal, and it is not adult-only (18+) content;"
+  },
+  "uploadConsentRules": {
+    "lt": "sutinku su naudojimosi taisyklėmis.",
+    "en": "I accept the rules of use."
+  },
+  "nsfwChecking": {
+    "lt": "Tikrinamos miniatiūros...",
+    "en": "Checking thumbnails..."
+  },
+  "nsfwBlocked": {
+    "lt": "Miniatiūrose aptiktas galimai tik suaugusiems skirtas turinys. Tokio turinio skelbti negalima (žr. naudojimosi taisykles).",
+    "en": "The thumbnails look like adult-only content. You cannot publish such content (see the rules of use)."
+  },
+  "nsfwUncheckedPublic": {
+    "lt": "Šioje naršyklėje nepavyko patikrinti miniatiūrų, todėl viešai skelbti negalima. Pasirink „Tik su nuoroda“ arba „Šifruotas“.",
+    "en": "This browser could not check the thumbnails, so you cannot publish to the gallery. Choose “Unlisted” or “Encrypted”."
+  },
+  "uploadConsentRequired": {
+    "lt": "Pažymėk patvirtinimą, kad galėtum paskelbti video.",
+    "en": "Tick the confirmation to publish the video."
+  },
+  "footerRules": {
+    "lt": "Naudojimosi taisyklės",
+    "en": "Rules of use"
+  },
+  "footerReport": {
+    "lt": "Pranešti apie pažeidimą / Kontaktai",
+    "en": "Report abuse / Contact"
   }
 }

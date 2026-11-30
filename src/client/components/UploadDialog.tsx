@@ -13,7 +13,7 @@ import {
   Upload,
   Wand2,
 } from "lucide-react";
-import { type DragEvent, useState } from "react";
+import { type DragEvent, useRef, useState } from "react";
 import { uploadMimeTypeOf } from "../../shared/media";
 import {
   type ClearVideoMeta,
@@ -26,7 +26,7 @@ import {
 } from "../../shared/types";
 import { MAX_FILE_SIZE } from "../../shared/video-limits";
 import { useI18n } from "../i18n/context";
-import { withParams } from "../i18n/translate";
+import { type translate, withParams } from "../i18n/translate";
 import {
   type EncryptionContext,
   deriveKeyFromPassword,
@@ -45,6 +45,7 @@ import { computePieceHashes } from "../lib/piece-hashes";
 import { startNewSeed } from "../lib/seed-resume";
 import { getDroppedFileHandle, pickVideoFile } from "../lib/seed-store";
 import { type AnalyzedVideo, analyzeVideoAndBuildSprite, buildPosterDataUrl } from "../lib/sprite";
+import { type SpriteSafety, checkSpriteSafety } from "../lib/sprite-safety";
 import { formatBytes, formatDuration } from "../lib/utils";
 import { SpritePreview } from "./SpritePreview";
 import { Button } from "./ui/button";
@@ -64,6 +65,19 @@ interface PublishedResult {
   visibility: VideoVisibility;
   shareUrl: string;
   oneClickUrl?: string;
+}
+
+const RULES_URL = "/privacy#rules";
+
+/** Adult content may not be published at all; unchecked thumbnails stay out of the gallery. */
+function safetyErrorOf(
+  safety: SpriteSafety,
+  visibility: VideoVisibility,
+  t: typeof translate,
+): string | null {
+  if (safety === "explicit") return t.nsfwBlocked;
+  if (safety === "unchecked" && visibility === "public") return t.nsfwUncheckedPublic;
+  return null;
 }
 
 function cleanFileTitle(name: string): string {
@@ -91,6 +105,9 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [passwordGenerated, setPasswordGenerated] = useState(false);
+  const [consentGiven, setConsentGiven] = useState(false);
+  const spriteSafety = useRef<Promise<SpriteSafety> | null>(null);
+  const [checkingSafety, setCheckingSafety] = useState(false);
 
   const [publishing, setPublishing] = useState(false);
   const [hashProgress, setHashProgress] = useState<number | null>(null);
@@ -112,6 +129,9 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     setPassword("");
     setShowPassword(false);
     setPasswordGenerated(false);
+    setConsentGiven(false);
+    spriteSafety.current = null;
+    setCheckingSafety(false);
     setPublishing(false);
     setHashProgress(null);
     setError(null);
@@ -142,6 +162,7 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
       setFingerprint(fp);
       setAnalyzed(info);
       setPosterIndex(info.sprite?.posterIndex ?? 0);
+      spriteSafety.current = checkSpriteSafety(info.sprite);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to inspect file");
     } finally {
@@ -175,7 +196,19 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     if (selected.size > MAX_FILE_SIZE) return t.fileTooLarge;
     if (!title.trim()) return t.fieldTitlePlaceholder;
     if (visibility === "encrypted" && !isStrongEnoughPassword(password)) return t.passwordTooWeak;
+    if (!consentGiven) return t.uploadConsentRequired;
     return null;
+  };
+
+  /** Waits for the thumbnail check that started when the file was picked. */
+  const checkThumbnails = async (): Promise<string | null> => {
+    setCheckingSafety(true);
+    try {
+      const safety = await (spriteSafety.current ?? checkSpriteSafety(analyzed?.sprite ?? null));
+      return safetyErrorOf(safety, visibility, t);
+    } finally {
+      setCheckingSafety(false);
+    }
   };
 
   const handlePublish = async () => {
@@ -190,6 +223,12 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     setError(null);
 
     try {
+      const safetyError = await checkThumbnails();
+      if (safetyError) {
+        setError(safetyError);
+        return;
+      }
+
       const pieceSize = choosePieceSize(file.size);
       const pieceCount = computePieceCount(file.size, pieceSize);
       const ownerToken = generateOwnerToken();
@@ -302,8 +341,9 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     }
   };
 
-  const publishLabel =
-    hashProgress !== null
+  const publishLabel = checkingSafety
+    ? t.nsfwChecking
+    : hashProgress !== null
       ? withParams(t.hashingPieces, { percent: hashProgress })
       : publishing
         ? t.btnPublishing
@@ -644,6 +684,29 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
                 <p className="text-[11px] text-muted-foreground">{t.passwordInfo}</p>
               </div>
             )}
+
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-secondary/20 p-3 text-xs">
+              <input
+                type="checkbox"
+                checked={consentGiven}
+                onChange={(e) => setConsentGiven(e.target.checked)}
+                className="mt-0.5 accent-primary"
+                required
+              />
+              <span className="space-y-0.5">
+                <span className="block font-medium text-foreground">{t.uploadConsentIntro}</span>
+                <span className="block text-muted-foreground">{t.uploadConsentAge}</span>
+                <span className="block text-muted-foreground">{t.uploadConsentRights}</span>
+                <a
+                  href={RULES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                >
+                  {t.uploadConsentRules}
+                </a>
+              </span>
+            </label>
 
             <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
               <ShieldAlert className="mt-px size-3.5 shrink-0" />

@@ -23,10 +23,20 @@ export function RemovedSeedsNotice() {
 
   if (removed.length === 0) return null;
 
-  const messageOf = ({ title, reason }: RemovedSeed): string =>
-    reason === "expired"
-      ? withParams(t.removedSeedExpired, { title, days: VIDEO_TTL_DAYS, ownerDays: OWNER_TTL_DAYS })
-      : withParams(t.removedSeedMissing, { title });
+  const messageOf = ({ title, status }: RemovedSeed): string => {
+    switch (status.kind) {
+      case "expired":
+        return withParams(t.removedSeedExpired, {
+          title,
+          days: VIDEO_TTL_DAYS,
+          ownerDays: OWNER_TTL_DAYS,
+        });
+      case "removed":
+        return withParams(t.removedSeedModerated, { title, message: status.removal.message });
+      case "missing":
+        return withParams(t.removedSeedMissing, { title });
+    }
+  };
 
   return (
     <div className="border-b border-destructive/30 bg-destructive/10">

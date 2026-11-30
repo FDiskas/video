@@ -10,6 +10,7 @@ import { createFontRoutes } from "./fonts";
 import { BASE_SECURITY_HEADERS, documentHeaders, errorResponse, textResponse } from "./http";
 import { warnAboutStaticTurnCredentials } from "./ice-config";
 import { formatServerListenLines } from "./network";
+import { createNsfwModelRoutes } from "./nsfw-model";
 import { PreviewImageFiles } from "./preview-image-files";
 import { ConnectionCounter } from "./rate-limit";
 import { createSiteIconRoutes } from "./site-icons";
@@ -143,6 +144,7 @@ const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
 
     ...(await createFontRoutes()),
     ...(await createSiteIconRoutes()),
+    ...createNsfwModelRoutes(),
     ...api.routes,
   },
 

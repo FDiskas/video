@@ -121,6 +121,29 @@ export interface ReportPayload {
   reason: ReportReason;
   details?: string;
   contact?: string;
+  /** The reporter confirms the notice is accurate and made in good faith (DSA Art. 16(2)(d)). */
+  goodFaith: true;
+}
+
+/** Upper limit for the text that the administrator writes when removing a video. */
+export const MAX_REMOVAL_MESSAGE_LENGTH = 1000;
+
+/** What the administrator decides when removing a reported video. */
+export interface ModerationDecision {
+  reason: ReportReason;
+  /** Shown to everybody who opens the link of the removed video. */
+  message: string;
+}
+
+export interface VideoRemoval extends ModerationDecision {
+  removedAt: number;
+}
+
+/** Body of `GET /api/videos/:id` when the video is gone (410). */
+export interface GoneVideoResponse {
+  error: string;
+  /** Set only when the administrator removed the video. */
+  removal?: VideoRemoval;
 }
 
 export interface AdminReport {
@@ -130,14 +153,23 @@ export interface AdminReport {
   details: string;
   contact: string;
   createdAt: number;
-  /** Null when the video was already deleted. */
-  videoVisibility: VideoVisibility | null;
+  videoVisibility: VideoVisibility;
+  /** Null for encrypted videos: the server does not know their title. */
   videoTitle: string | null;
+  /** Set when the administrator removed the video; the report stays as a record. */
+  removal: VideoRemoval | null;
   seederCount: number;
 }
 
 export interface AdminReportsResponse {
   reports: AdminReport[];
+}
+
+/** Removal texts that the administrator saved, one per report reason. */
+export type ModerationTemplates = Partial<Record<ReportReason, string>>;
+
+export interface ModerationTemplatesResponse {
+  templates: ModerationTemplates;
 }
 
 export interface SwarmTotals {
@@ -156,6 +188,8 @@ export interface AdminStats {
   /** Videos that still exist and have at least one report. */
   reportedVideos: number;
   expiredVideos: number;
+  /** Videos that the administrator removed. */
+  removedVideos: number;
   swarm: SwarmTotals;
 }
 

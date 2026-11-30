@@ -4,6 +4,10 @@ import {
   type AdminReport,
   type AdminReportsResponse,
   type AdminStats,
+  type GoneVideoResponse,
+  MAX_REMOVAL_MESSAGE_LENGTH,
+  type ModerationDecision,
+  type ModerationTemplatesResponse,
   type PublicOrUnlistedVideo,
   REPORT_REASONS,
   type ReportReason,
@@ -38,6 +42,7 @@ const MAX_REPORT_CONTACT_LENGTH = 200;
 const ADMIN_REPORT_LIMIT = 500;
 
 type IdRequest = Request & { params: { id: string } };
+type ReasonRequest = Request & { params: { reason: string } };
 
 export interface ApiDeps {
   config: ServerConfig;
@@ -79,6 +84,28 @@ function tooManyRequests(): Response {
   return errorResponse(429, "Too many requests. Please try again later.");
 }
 
+/** Null when the value is not a string or has no text after cleaning. */
+function cleanRemovalMessage(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return sanitizeText(value, MAX_REMOVAL_MESSAGE_LENGTH).trim() || null;
+}
+
+async function readRemovalMessage(req: Request): Promise<string | null> {
+  const body = (await readJson(req)) as Record<string, unknown> | undefined;
+  return cleanRemovalMessage(body?.message);
+}
+
+async function readModerationDecision(req: Request): Promise<ModerationDecision | null> {
+  const body = (await readJson(req)) as Record<string, unknown> | undefined;
+  const message = cleanRemovalMessage(body?.message);
+  if (!body || !isReportReason(body.reason) || !message) return null;
+  return { reason: body.reason, message };
+}
+
+function goneResponse(body: GoneVideoResponse): Response {
+  return jsonResponse(body, { status: 410, headers: { "Cache-Control": NO_STORE } });
+}
+
 export function createApiRoutes({ config, db, tracker, previewImages, clientKeyOf }: ApiDeps) {
   const uploadsPerClient = new SlidingWindowRateLimiter(30, HOUR_MS);
   const uploadsGlobal = new SlidingWindowRateLimiter(500, HOUR_MS);
@@ -107,6 +134,15 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     if (video.poster) await previewImages.save(videoId, "poster", video.poster);
   }
 
+  /** A removed or expired id keeps its tombstone, so a new video never gets it. */
+  function newVideoId(): string {
+    let id: string;
+    do {
+      id = randomBytes(8).toString("base64url");
+    } while (db.getAccess(id) || db.getRemoval(id) || db.isExpired(id));
+    return id;
+  }
+
   async function createVideo(req: Request): Promise<Response> {
     const clientKey = clientKeyOf(req);
     if (!uploadsPerClient.allow(clientKey) || !uploadsGlobal.allow("global")) {
@@ -116,7 +152,7 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     const validation = validateCreateVideoPayload(await readJson(req));
     if (!validation.ok) return errorResponse(400, validation.error);
 
-    const id = randomBytes(8).toString("base64url");
+    const id = newVideoId();
     const { payload } = validation;
     try {
       await savePreviewImages(id, payload);
@@ -137,8 +173,10 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
       const cache = video.visibility === "public" ? "no-cache" : NO_STORE;
       return jsonResponse({ video: withLiveStats(video) }, { headers: { "Cache-Control": cache } });
     }
+    const removal = db.getRemoval(req.params.id);
+    if (removal) return goneResponse({ error: "Video was removed by the administrator", removal });
     if (db.isExpired(req.params.id)) {
-      return errorResponse(410, "Video was removed because nobody seeded it");
+      return goneResponse({ error: "Video was removed because nobody seeded it" });
     }
     return errorResponse(404, "Video not found");
   }
@@ -182,6 +220,7 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
 
     const body = (await readJson(req)) as Record<string, unknown> | undefined;
     if (!body || !isReportReason(body.reason)) return errorResponse(400, "Invalid report reason");
+    if (body.goodFaith !== true) return errorResponse(400, "Good faith confirmation is required");
     const { details, contact } = body;
     if (details !== undefined && typeof details !== "string")
       return errorResponse(400, "Invalid details");
@@ -221,13 +260,32 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     return jsonResponse(stats, { headers: { "Cache-Control": NO_STORE } });
   }
 
-  async function adminDeleteVideo(req: IdRequest): Promise<Response> {
-    const access = db.getAccess(req.params.id);
-    const { videoDeleted, reportsDeleted } = db.deleteWithReports(req.params.id);
-    if (access && videoDeleted) return finishDeletion(req.params.id, access.visibility);
-    // The video was already gone (owner or expiry); removing its reports is still a success.
-    if (reportsDeleted > 0) return jsonResponse({ ok: true });
-    return errorResponse(404, "Video not found");
+  /** Removes the video, keeps its reports and shows the decision to everybody who opens its link. */
+  async function adminRemoveVideo(req: IdRequest): Promise<Response> {
+    const decision = await readModerationDecision(req);
+    if (!decision) return errorResponse(400, "A reason and a message are required");
+    const visibility = db.removeAsModerator(req.params.id, decision, Date.now());
+    if (!visibility) return errorResponse(404, "Video not found");
+    return finishDeletion(req.params.id, visibility);
+  }
+
+  function adminDismissReports(req: IdRequest): Response {
+    if (db.deleteReports(req.params.id) === 0) return errorResponse(404, "No reports");
+    return jsonResponse({ ok: true });
+  }
+
+  function getModerationTemplates(): Response {
+    const body: ModerationTemplatesResponse = { templates: db.getModerationTemplates() };
+    return jsonResponse(body, { headers: { "Cache-Control": NO_STORE } });
+  }
+
+  async function saveModerationTemplate(req: ReasonRequest): Promise<Response> {
+    const { reason } = req.params;
+    if (!isReportReason(reason)) return errorResponse(400, "Invalid report reason");
+    const message = await readRemovalMessage(req);
+    if (!message) return errorResponse(400, "A message is required");
+    db.saveModerationTemplate(reason, message);
+    return jsonResponse({ ok: true });
   }
 
   function previewImageRoute(kind: PreviewImageKind) {
@@ -297,7 +355,10 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
 
     "/api/admin/stats": { GET: adminOnly(getAdminStats) },
     "/api/admin/reports": { GET: adminOnly(listReportsForAdmin) },
-    "/api/admin/videos/:id": { DELETE: adminOnly(adminDeleteVideo) },
+    "/api/admin/videos/:id": { DELETE: adminOnly(adminRemoveVideo) },
+    "/api/admin/reports/:id": { DELETE: adminOnly(adminDismissReports) },
+    "/api/admin/templates": { GET: adminOnly(getModerationTemplates) },
+    "/api/admin/templates/:reason": { PUT: adminOnly(saveModerationTemplate) },
   };
 
   return {

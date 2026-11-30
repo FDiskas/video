@@ -28,7 +28,7 @@ export function AdminStatsGrid({ stats }: { stats: AdminStats }) {
   const totalVideos = videos.public + videos.unlisted + videos.encrypted;
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
       <StatTile
         label={t.adminStatVideos}
         value={totalVideos}
@@ -52,6 +52,7 @@ export function AdminStatsGrid({ stats }: { stats: AdminStats }) {
         })}
       />
       <StatTile label={t.adminStatExpired} value={stats.expiredVideos} />
+      <StatTile label={t.adminStatRemoved} value={stats.removedVideos} />
     </div>
   );
 }
