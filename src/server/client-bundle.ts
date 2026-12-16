@@ -7,6 +7,12 @@ export interface ClientBundle {
   indexHtml: Uint8Array<ArrayBuffer>;
   /** Hashed assets by URL path, ready to serve with a long cache. */
   assets: Record<string, Response>;
+  /** Assets the page loads at start; the offline shell caches them on install. */
+  startupPaths: string[];
+  /** Code split off for `import()`; it loads only when a feature needs it. */
+  lazyPaths: string[];
+  /** SHA-256 over every output, so any change in the client gives a new value. */
+  contentHash: string;
 }
 
 /**
@@ -34,13 +40,20 @@ export async function buildClientBundle(entry: string): Promise<ClientBundle> {
 
   let indexHtml: Uint8Array<ArrayBuffer> | null = null;
   const assets: Record<string, Response> = {};
-  for (const output of result.outputs) {
+  const startupPaths: string[] = [];
+  const lazyPaths: string[] = [];
+  const hasher = new Bun.CryptoHasher("sha256");
+  const outputs = [...result.outputs].sort((a, b) => a.path.localeCompare(b.path));
+
+  for (const output of outputs) {
     const bytes = new Uint8Array(await output.arrayBuffer());
+    hasher.update(output.path).update(bytes);
     if (output.path.endsWith(".html")) {
       indexHtml = bytes;
       continue;
     }
     const urlPath = output.path.replace(/^\.\//, "/");
+    (output.kind === "chunk" ? lazyPaths : startupPaths).push(urlPath);
     assets[urlPath] = new Response(bytes, {
       headers: {
         ...BASE_SECURITY_HEADERS,
@@ -50,5 +63,5 @@ export async function buildClientBundle(entry: string): Promise<ClientBundle> {
     });
   }
   if (!indexHtml) throw new Error("Client build produced no index.html");
-  return { indexHtml, assets };
+  return { indexHtml, assets, startupPaths, lazyPaths, contentHash: hasher.digest("hex") };
 }

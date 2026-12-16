@@ -3,7 +3,7 @@ name: moderation-and-legal-compliance
 description: Lawyer review (GDPR/DSA) decisions — admin removal with reason + permanent tombstone, report good-faith flag, P2P consent, browser NSFW check, Traefik IP logs.
 keywords: [dsa, gdpr, lawyer, moderation, removal, tombstone, removed_videos, templates, report, good-faith, nsfw, nsfwjs, tfjs, p2p-consent, seeding, traefik, access-log, crowdsec, privacy]
 source: Vytenis Kuciauskas (lawyer notes in uzduotis.md, decisions 2026-11-29)
-updated: 2026-11-29
+updated: 2026-12-16
 ---
 
 ### Rule / Fact
@@ -12,7 +12,7 @@ updated: 2026-11-29
 - No e-mails are sent. DSA receipt = the success text of the report form; decision = the message at the video link.
 - Report form requires `goodFaith: true` (server returns 400 without it).
 - Viewers must agree once (`localStorage video.p2pConsent`) before joining a swarm; seeding stays ON by default (owner decision: swarm health). Own seed sessions skip the prompt.
-- Upload needs a consent checkbox (14+, rights, no 18+, rules) and the browser NSFW check: `sprite-safety.ts` lazy-imports `nsfw-model.ts` (tfjs-core/layers/webgl/cpu + nsfwjs MobileNetV2). `explicit` (Porn+Hentai ≥ 0.7 on any frame) blocks every visibility; `unchecked` blocks only public. Model files come from `/models/nsfw/*` (`src/server/nsfw-model.ts`, converted from the nsfwjs package on first request).
+- Upload needs a consent checkbox (14+, rights, no 18+, rules) and the browser NSFW check: `sprite-safety.ts` lazy-imports `nsfw-model.ts` (tfjs-core/layers/webgl/cpu + nsfwjs MobileNetV2). The result applies **only to public** videos (owner decision 2026-12-16): `explicit` (Porn+Hentai ≥ 0.7 on any frame) or `unchecked` blocks public; unlisted and encrypted skip the check. The 18+ ban still covers every visibility in the rules text; it is enforced by reports + admin removal. Model files come from `/models/nsfw/*` (`src/server/nsfw-model.ts`, converted from the nsfwjs package on first request).
 - Server-side Traefik (Dokploy) `access.log` keeps full client IP + path; Dokploy clears it about daily; CrowdSec reads it for all sites on die.lt. Owner decision: keep it and describe it in `/privacy` section 4.
 
 ### Why

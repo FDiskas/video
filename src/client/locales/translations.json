@@ -900,5 +900,17 @@
   "footerReport": {
     "lt": "Pranešti apie pažeidimą / Kontaktai",
     "en": "Report abuse / Contact"
+  },
+  "updateReadyText": {
+    "lt": "Yra nauja svetainės versija.",
+    "en": "A new version of the site is ready."
+  },
+  "updateReadyReload": {
+    "lt": "Atnaujinti",
+    "en": "Reload"
+  },
+  "offlineNoticeText": {
+    "lt": "Nėra interneto ryšio. Galerija rodo paskutinį įkeltą sąrašą. Groti galima tik šioje naršyklėje išsaugotus video.",
+    "en": "No internet connection. The gallery shows the last loaded list. Only videos saved in this browser can play."
   }
 }

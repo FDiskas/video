@@ -1,5 +1,6 @@
 import { type EncryptionContext, fromBase64Url, importKeyFromBase64Url } from "./crypto";
 import { computeFileFingerprint } from "./fingerprint";
+import { removeVideoFromOfflineCache } from "./offline-cache";
 import { OpfsPieceStore, removeCachedPieces } from "./opfs";
 import { hasP2pConsent } from "./p2p-consent";
 import { VideoSwarmSession, swarmManager } from "./p2p-engine";
@@ -267,10 +268,14 @@ export async function pauseSeed(seed: SavedSeedRecord): Promise<void> {
   await saveSeedRecord({ ...seed, paused: true });
 }
 
-/** Stops seeding and deletes the saved record, the OPFS source copy and the cached pieces. */
+/**
+ * Stops seeding and deletes the saved record, the OPFS source copy, the cached pieces and
+ * the offline copy of the video record.
+ */
 export async function forgetSeed(videoId: string): Promise<void> {
   swarmManager.stop(videoId);
   await removeSeedRecord(videoId);
   await removeSourceCopy(videoId);
   await removeCachedPieces(videoId);
+  await removeVideoFromOfflineCache(videoId);
 }

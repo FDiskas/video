@@ -98,7 +98,10 @@ function waitForController(): Promise<ServiceWorker | null> {
  * `/stream/*` to the server, and the video would fail until a reload.
  */
 async function registerAndTakeControl(): Promise<ServiceWorker | null> {
-  const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  const registration = await navigator.serviceWorker.register("/sw.js", {
+    scope: "/",
+    updateViaCache: "none",
+  });
   await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
     registration.active?.postMessage({ type: "claim-clients" } satisfies PageToWorkerMessage);

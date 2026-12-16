@@ -69,14 +69,10 @@ interface PublishedResult {
 
 const RULES_URL = "/privacy#rules";
 
-/** Adult content may not be published at all; unchecked thumbnails stay out of the gallery. */
-function safetyErrorOf(
-  safety: SpriteSafety,
-  visibility: VideoVisibility,
-  t: typeof translate,
-): string | null {
+/** Only public videos are checked: adult content and unchecked thumbnails stay out of the gallery. */
+function publicSafetyErrorOf(safety: SpriteSafety, t: typeof translate): string | null {
   if (safety === "explicit") return t.nsfwBlocked;
-  if (safety === "unchecked" && visibility === "public") return t.nsfwUncheckedPublic;
+  if (safety === "unchecked") return t.nsfwUncheckedPublic;
   return null;
 }
 
@@ -200,12 +196,13 @@ export function UploadDialog({ open, onOpenChange, onPublished }: UploadDialogPr
     return null;
   };
 
-  /** Waits for the thumbnail check that started when the file was picked. */
+  /** Waits for the thumbnail check that started when the file was picked. Skipped unless public. */
   const checkThumbnails = async (): Promise<string | null> => {
+    if (visibility !== "public") return null;
     setCheckingSafety(true);
     try {
       const safety = await (spriteSafety.current ?? checkSpriteSafety(analyzed?.sprite ?? null));
-      return safetyErrorOf(safety, visibility, t);
+      return publicSafetyErrorOf(safety, t);
     } finally {
       setCheckingSafety(false);
     }

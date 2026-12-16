@@ -2,12 +2,19 @@
 
 import { toSafeMimeType } from "../shared/media";
 import type {
+  BuildReply,
   DescribeStreamReply,
   PageToWorkerMessage,
   ReadRangeReply,
   StreamDescription,
   WorkerToPageMessage,
 } from "../shared/stream-bridge";
+import {
+  installAppShell,
+  removeOldAppShells,
+  respondFromOfflineCache,
+  workerBuildId,
+} from "./offline-cache";
 
 const sw = globalThis as unknown as ServiceWorkerGlobalScope;
 
@@ -79,12 +86,13 @@ function storeRegistration(
   return registration;
 }
 
-sw.addEventListener("install", () => {
-  void sw.skipWaiting();
+/** A new worker takes over at once, so every deploy reaches open tabs without a second visit. */
+sw.addEventListener("install", (event: ExtendableEvent) => {
+  event.waitUntil(installAppShell().finally(() => sw.skipWaiting()));
 });
 
 sw.addEventListener("activate", (event: ExtendableEvent) => {
-  event.waitUntil(sw.clients.claim());
+  event.waitUntil(Promise.all([sw.clients.claim(), removeOldAppShells()]));
 });
 
 sw.addEventListener("message", (event: ExtendableMessageEvent) => {
@@ -99,6 +107,8 @@ sw.addEventListener("message", (event: ExtendableMessageEvent) => {
     streams.delete(streamKey(clientId, data.videoId));
   } else if (data?.type === "claim-clients") {
     event.waitUntil(sw.clients.claim());
+  } else if (data?.type === "get-build") {
+    event.ports[0]?.postMessage({ buildId: workerBuildId } satisfies BuildReply);
   }
 });
 
@@ -211,7 +221,10 @@ async function findDownloadRegistration(
 
 sw.addEventListener("fetch", (event: FetchEvent) => {
   const url = new URL(event.request.url);
-  if (url.origin !== sw.location.origin || !url.pathname.startsWith("/stream/")) return;
+  if (url.origin !== sw.location.origin || !url.pathname.startsWith("/stream/")) {
+    respondFromOfflineCache(event);
+    return;
+  }
 
   const videoId = decodeURIComponent(url.pathname.slice("/stream/".length));
   const isDownload = url.searchParams.get("download") === "1";

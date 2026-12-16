@@ -3,9 +3,11 @@ import type { PublicOrUnlistedVideo, ServerWsMessage } from "../shared/types";
 import { Footer, type PrivacySection } from "./components/Footer";
 import { Header } from "./components/Header";
 import { MySeedsDrawer } from "./components/MySeedsDrawer";
+import { OfflineNotice } from "./components/OfflineNotice";
 import { PrivacyNotice } from "./components/PrivacyNotice";
 import { RemovedSeedsNotice } from "./components/RemovedSeedsNotice";
 import { SeedResumeBanner } from "./components/SeedResumeBanner";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { UploadDialog } from "./components/UploadDialog";
 import { I18nProvider } from "./i18n/context";
 import { startOwnerHeartbeat } from "./lib/owner-heartbeat";
@@ -91,6 +93,8 @@ function VideoAppInner() {
         if (!cancelled) {
           setVideos(json.videos);
         }
+      } catch {
+        // Offline with no saved list: the gallery stays empty and the offline notice explains it.
       } finally {
         if (!cancelled) setLoadingGallery(false);
       }
@@ -152,6 +156,7 @@ function VideoAppInner() {
         onOpenMySeeds={() => setMySeedsOpen(true)}
       />
 
+      <OfflineNotice />
       {route.page !== "privacy" && <PrivacyNotice onOpenPrivacy={() => openPrivacy()} />}
       <RemovedSeedsNotice />
       <SeedResumeBanner />
@@ -198,5 +203,10 @@ function VideoAppInner() {
 /** The admin page runs alone: no gallery socket, no seeding, no app chrome. */
 export function App() {
   const isAdminPage = window.location.pathname === ADMIN_PATH;
-  return <I18nProvider>{isAdminPage ? <AdminPage /> : <VideoAppInner />}</I18nProvider>;
+  return (
+    <I18nProvider>
+      {isAdminPage ? <AdminPage /> : <VideoAppInner />}
+      <UpdateBanner />
+    </I18nProvider>
+  );
 }

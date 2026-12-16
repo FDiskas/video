@@ -8,7 +8,6 @@
   "scripts": {
     "dev": "NODE_ENV=development bun --hot src/server/index.ts",
     "start": "bun src/server/index.ts",
-    "build:sw": "bun build src/sw/stream-sw.ts --outfile public/sw.js --target browser --minify",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

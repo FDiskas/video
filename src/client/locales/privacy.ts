@@ -1,7 +1,7 @@
 import type { LanguageCode } from "../i18n/translate";
 
 /** Change this date whenever the text below changes. */
-export const PRIVACY_LAST_UPDATED = "2026-11-29";
+export const PRIVACY_LAST_UPDATED = "2026-12-16";
 
 export interface LegalSection {
   id: string;
@@ -62,7 +62,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
           "Pranešimai apie turinį: video ID, priežastis, jūsų paaiškinimas ir, jei nurodote, el. pašto adresas. Prie pranešimo IP adreso nesaugome.",
           "Administratoriaus sprendimas pašalinti video: video ID, pavadinimas, priežasties kategorija, pranešimas lankytojams ir data. Asmens duomenų jame nėra.",
           "P2P pokalbio žinutės keliauja tik tarp naršyklių ir serveryje nesaugomos. Šifruotų video žinutės yra užšifruotos.",
-          "Prieš paskelbiant video, jūsų naršyklė patikrina miniatiūras automatiniu modeliu, ar jose nėra tik suaugusiems skirto turinio. Modelis atsisiunčiamas iš mūsų serverio ir veikia tik jūsų naršyklėje. Miniatiūros niekur kitur nesiunčiamos, o patikros rezultato nesaugome.",
+          "Prieš paskelbiant viešą video, jūsų naršyklė patikrina miniatiūras automatiniu modeliu, ar jose nėra tik suaugusiems skirto turinio. Modelis atsisiunčiamas iš mūsų serverio ir veikia tik jūsų naršyklėje. Miniatiūros niekur kitur nesiunčiamos, o patikros rezultato nesaugome.",
         ],
       },
       {
@@ -107,6 +107,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
           "localStorage: tema, kalba, pokalbio slapyvardis, ar matėte šį pranešimą, ar sutikote jungtis prie P2P tinklo, „Slėpti mano IP“ nustatymas.",
           "IndexedDB: jūsų įkeltų, atsisiųstų ir dalinamų video sąrašas, savininko žetonai ir šifruotų video raktai.",
           "OPFS (privati naršyklės failų sistema): atsisiųsti video gabalai ir jūsų dalinamų failų kopijos, kad dalinimas tęstųsi po perkrovimo.",
+          "Cache Storage (Service Worker): svetainės failai, kad ji atsidarytų be interneto, paskutinis galerijos sąrašas, viešų ir šioje naršyklėje išsaugotų video aprašai, miniatiūros ir gabalų kontroliniai kodai.",
           "Service Worker: leidžia naršyklei rodyti video, kol jis siunčiamas iš kitų dalyvių.",
         ],
       },
@@ -157,7 +158,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         items: [
           "Dalinkitės tik tuo turiniu, kuriam turite teises arba leidimą.",
           "Draudžiama dalintis neteisėtu turiniu, ypač vaikų seksualinio išnaudojimo medžiaga (apie ją pranešame teisėsaugai), autorių teises pažeidžiančiu turiniu, smurtą, terorizmą ar neapykantą kurstančiu turiniu.",
-          "Draudžiama skelbti bet kokį pornografinį ar kitą tik suaugusiems (N-18) skirtą turinį – nepriklausomai nuo to, ar video viešas, „tik su nuoroda“ ar šifruotas. Miniatiūros tikrinamos automatiškai, o tokį turinį pašaliname.",
+          "Draudžiama skelbti bet kokį pornografinį ar kitą tik suaugusiems (N-18) skirtą turinį – nepriklausomai nuo to, ar video viešas, „tik su nuoroda“ ar šifruotas. Viešų video miniatiūros tikrinamos automatiškai, o tokį turinį pašaliname.",
           "Draudžiama skelbti kitų žmonių asmens duomenis ar intymius vaizdus be jų sutikimo.",
           "Draudžiama platinti kenkėjišką programinę įrangą, sukčiauti, siųsti šlamštą.",
           "Draudžiama trikdyti paslaugos veikimą, apeiti apsaugas (taip pat miniatiūrų tikrinimą), dirbtinai didinti dalintojų skaičių ar automatiškai rinkti duomenis.",
@@ -221,7 +222,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
           "Content reports: the video ID, the reason, your explanation and, if you give it, an e-mail address. We do not store an IP address with a report.",
           "An administrator decision to remove a video: the video ID, its title, the reason category, the message for visitors and the date. It contains no personal data.",
           "P2P chat messages travel only between browsers and are not stored on the server. Chat messages of encrypted videos are encrypted.",
-          "Before a video is published, your browser checks its thumbnails with an automatic model for adult-only content. The model is downloaded from our server and runs only in your browser. The thumbnails are not sent anywhere else, and we do not store the result.",
+          "Before a public video is published, your browser checks its thumbnails with an automatic model for adult-only content. The model is downloaded from our server and runs only in your browser. The thumbnails are not sent anywhere else, and we do not store the result.",
         ],
       },
       {
@@ -266,6 +267,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
           "localStorage: theme, language, chat nickname, whether you saw this notice, whether you agreed to join the P2P network, the “Hide my IP” setting.",
           "IndexedDB: the list of videos you uploaded, downloaded or seed, owner tokens and keys of encrypted videos.",
           "OPFS (the private file system of the browser): downloaded video pieces and copies of the files you seed, so seeding continues after a reload.",
+          "Cache Storage (Service Worker): the files of the site, so it opens without internet, the last gallery list, and the descriptions, thumbnails and piece checksums of public videos and of videos saved in this browser.",
           "Service Worker: lets the browser play a video while it still arrives from other peers.",
         ],
       },
@@ -316,7 +318,7 @@ export const PRIVACY_DOCUMENTS: Record<LanguageCode, LegalDocument> = {
         items: [
           "Share only content that you own or have permission to share.",
           "Do not share illegal content, in particular child sexual abuse material (we report it to the police), content that infringes copyright, or content that incites violence, terrorism or hatred.",
-          "Do not publish any pornographic or other adult-only (18+) content – no matter whether the video is public, unlisted or encrypted. Thumbnails are checked automatically, and we remove such content.",
+          "Do not publish any pornographic or other adult-only (18+) content – no matter whether the video is public, unlisted or encrypted. Thumbnails of public videos are checked automatically, and we remove such content.",
           "Do not publish other people's personal data or intimate images without their consent.",
           "Do not spread malware, commit fraud or send spam.",
           "Do not disrupt the service, bypass its protections (including the thumbnail check), fake seeder counts or scrape data.",

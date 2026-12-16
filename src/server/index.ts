@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import indexHtml from "../client/index.html";
+import type { AppShellBuild } from "../shared/app-shell";
 import { createApiRoutes } from "./api-routes";
+import { createAppShell } from "./app-shell";
 import { buildClientBundle } from "./client-bundle";
 import { clientIpKey, resolveClientIp } from "./client-ip";
 import { loadServerConfig } from "./config";
 import { createCrawlerRoutes } from "./crawler-routes";
 import { VideoDatabase } from "./db";
-import { createFontRoutes } from "./fonts";
+import { createSelfHostedFonts } from "./fonts";
 import { BASE_SECURITY_HEADERS, documentHeaders, errorResponse, textResponse } from "./http";
 import { warnAboutStaticTurnCredentials } from "./ice-config";
 import { formatServerListenLines } from "./network";
@@ -18,6 +20,7 @@ import { createSiteIconRoutes } from "./site-icons";
 import { SwarmTracker, type WsConnectionData, createConnectionData } from "./tracker";
 import { VideoExpiry } from "./video-expiry";
 import { createWatchPageHandler } from "./watch-page";
+import { createWebManifestRoutes } from "./web-manifest";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const SEEDER_RECORD_INTERVAL_MS = 5 * 60 * 1000;
@@ -80,11 +83,16 @@ hotState.videoServerTimers = [
   setInterval(() => api.pruneRateLimits(), RATE_LIMIT_PRUNE_INTERVAL_MS),
 ];
 
-async function buildServiceWorker(): Promise<string> {
+/**
+ * Every deploy that changes the client changes the build in the worker code, so browsers see
+ * a new `/sw.js` and update it. Dev passes no build: the worker then caches nothing.
+ */
+async function buildServiceWorker(appShellBuild: AppShellBuild | null): Promise<string> {
   const result = await Bun.build({
     entrypoints: [resolve(import.meta.dir, "../sw/stream-sw.ts")],
     target: "browser",
     minify: !config.isDev,
+    define: { APP_SHELL_BUILD: JSON.stringify(appShellBuild) },
   });
   if (!result.success) {
     console.error("Failed to build service worker:", result.logs);
@@ -93,35 +101,46 @@ async function buildServiceWorker(): Promise<string> {
   return await result.outputs[0].text();
 }
 
-let cachedSwCode = await buildServiceWorker();
+const fonts = await createSelfHostedFonts();
 
 /**
  * Production serves a bundle built here, so every page gets the CSP and security headers,
- * and `/v/:id` gets the link preview of its video. Dev serves Bun's HTML import (no preview).
+ * and `/v/:id` gets the link preview of its video. Dev serves Bun's HTML import (no preview,
+ * no offline shell).
  */
 async function buildPageRoutes() {
   if (config.isDev) {
-    return Object.fromEntries([...SPA_PATHS, ADMIN_PATH].map((path) => [path, indexHtml]));
+    return {
+      appShellBuild: null,
+      routes: Object.fromEntries([...SPA_PATHS, ADMIN_PATH].map((path) => [path, indexHtml])),
+    };
   }
   const bundle = await buildClientBundle(resolve(import.meta.dir, "../client/index.html"));
-  const serveIndex = () => new Response(bundle.indexHtml, { headers: documentHeaders() });
+  const appShell = createAppShell({ bundle, fonts });
+  const serveIndex = () => new Response(appShell.indexHtml, { headers: documentHeaders() });
   const serveAdminPage = () =>
-    new Response(bundle.indexHtml, {
+    new Response(appShell.indexHtml, {
       headers: { ...documentHeaders(), "X-Robots-Tag": "noindex, nofollow" },
     });
   const serveWatchPage = createWatchPageHandler({
-    indexHtml: new TextDecoder().decode(bundle.indexHtml),
+    indexHtml: appShell.indexHtml,
     db,
     previewImages,
     publicUrl: config.publicUrl,
   });
   return {
-    ...bundle.assets,
-    ...Object.fromEntries(SPA_PATHS.map((path) => [path, serveIndex])),
-    "/v/:id": serveWatchPage,
-    [ADMIN_PATH]: serveAdminPage,
+    appShellBuild: appShell.build,
+    routes: {
+      ...bundle.assets,
+      ...Object.fromEntries(SPA_PATHS.map((path) => [path, serveIndex])),
+      "/v/:id": serveWatchPage,
+      [ADMIN_PATH]: serveAdminPage,
+    },
   };
 }
+
+const pages = await buildPageRoutes();
+let cachedSwCode = await buildServiceWorker(pages.appShellBuild);
 
 const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
   hostname: config.host,
@@ -129,10 +148,10 @@ const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
   maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
   development: config.isDev ? { hmr: true, console: true } : false,
   routes: {
-    ...(await buildPageRoutes()),
+    ...pages.routes,
 
     "/sw.js": async () => {
-      if (config.isDev) cachedSwCode = await buildServiceWorker();
+      if (config.isDev) cachedSwCode = await buildServiceWorker(null);
       return new Response(cachedSwCode, {
         headers: {
           ...BASE_SECURITY_HEADERS,
@@ -143,8 +162,9 @@ const server: Bun.Server<WsConnectionData> = Bun.serve<WsConnectionData>({
       });
     },
 
-    ...(await createFontRoutes()),
+    ...fonts.routes,
     ...(await createSiteIconRoutes()),
+    ...createWebManifestRoutes(),
     ...createCrawlerRoutes({ db, publicUrl: config.publicUrl }),
     ...createNsfwModelRoutes(),
     ...api.routes,

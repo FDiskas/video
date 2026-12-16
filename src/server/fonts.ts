@@ -9,10 +9,23 @@ const FONT_SHEETS: ReadonlyArray<readonly [packageName: string, weights: readonl
   ["jetbrains-mono", [400, 500, 600]],
 ];
 const FONT_FILE_URL = /url\(\.\/files\/([A-Za-z0-9._-]+)\)/g;
+/** Lithuanian and English text need only these subsets; others load (and cache) on demand. */
+const OFFLINE_FONT_FILE = /-latin(-ext)?-\d+-normal\.woff2$/;
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 const STYLESHEET_CACHE = "public, max-age=86400";
+export const FONT_STYLESHEET_URL = "/fonts.css";
 
 type FileRequest = Request & { params: { file: string } };
+
+export interface SelfHostedFonts {
+  routes: {
+    [FONT_STYLESHEET_URL]: () => Response;
+    "/fonts/:file": (req: FileRequest) => Response;
+  };
+  stylesheet: string;
+  /** Font files the offline shell caches on install. */
+  offlineUrls: string[];
+}
 
 /**
  * Serves the fonts from our own origin instead of a font CDN, so no visitor IP goes to a third
@@ -20,7 +33,7 @@ type FileRequest = Request & { params: { file: string } };
  * server builds one stylesheet from the @fontsource packages and serves the files itself.
  * Only files named in that stylesheet can be requested.
  */
-export async function createFontRoutes() {
+export async function createSelfHostedFonts(): Promise<SelfHostedFonts> {
   const files = new Map<string, string>();
   const sheets: string[] = [];
 
@@ -39,9 +52,12 @@ export async function createFontRoutes() {
     }
   }
   const stylesheet = sheets.join("\n");
+  const offlineUrls = [...files.keys()]
+    .filter((fileName) => OFFLINE_FONT_FILE.test(fileName))
+    .map((fileName) => `/fonts/${fileName}`);
 
-  return {
-    "/fonts.css": () =>
+  const routes = {
+    [FONT_STYLESHEET_URL]: () =>
       new Response(stylesheet, {
         headers: {
           ...BASE_SECURITY_HEADERS,
@@ -56,4 +72,5 @@ export async function createFontRoutes() {
       return binaryResponse(Bun.file(path), type, { "Cache-Control": IMMUTABLE_CACHE });
     },
   };
+  return { routes, stylesheet, offlineUrls };
 }
