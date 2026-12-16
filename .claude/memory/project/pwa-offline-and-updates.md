@@ -21,6 +21,7 @@ updated: 2026-12-16
 ### How to apply
 - First controller of an uncontrolled page (first visit, hard reload) is not an update: the banner logic skips it.
 - Tabs opened before this feature have no banner code; they get the new version on their next reload.
+- Cloudflare (Browser Cache TTL) rewrites `/sw.js` `Cache-Control: no-cache` to `max-age=14400`. Harmless for update checks (`updateViaCache: "none"`), but keep `/sw.js` out of any Cloudflare "cache everything" rule.
 - Verified 2026-12-16 in headless Edge: offline reload with the server stopped, banner after a changed build, old shell cache deleted after the click.
 
 Related: [[p2p-streaming-design]], [[dokploy-docker-runtime]], [[security-hardening-decisions]]

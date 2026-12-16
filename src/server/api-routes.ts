@@ -18,7 +18,7 @@ import {
 import { sanitizeLine, sanitizeText } from "../shared/video-validation";
 import type { ServerConfig } from "./config";
 import type { VideoDatabase } from "./db";
-import { binaryResponse, errorResponse, jsonResponse } from "./http";
+import { BASE_SECURITY_HEADERS, binaryResponse, errorResponse, jsonResponse } from "./http";
 import { buildIceConfig } from "./ice-config";
 import {
   PREVIEW_IMAGE_FORMATS,
@@ -288,6 +288,23 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     return jsonResponse({ ok: true });
   }
 
+  /**
+   * A video published before piece hashes existed answers 204: that is a normal state, and a
+   * 404 would show as an error in the browser console each time its copy resumes seeding.
+   */
+  function getPieceHashes(req: IdRequest): Response {
+    const { id } = req.params;
+    if (!isSafeId(id) || !db.getAccess(id)) return errorResponse(404, "Not found");
+    const hashes = db.getPieceHashes(id);
+    if (!hashes) {
+      return new Response(null, {
+        status: 204,
+        headers: { ...BASE_SECURITY_HEADERS, "Cache-Control": IMMUTABLE_CACHE },
+      });
+    }
+    return binaryResponse(hashes, "application/octet-stream", { "Cache-Control": IMMUTABLE_CACHE });
+  }
+
   function previewImageRoute(kind: PreviewImageKind) {
     return {
       GET: async (req: IdRequest) => {
@@ -340,15 +357,7 @@ export function createApiRoutes({ config, db, tracker, previewImages, clientKeyO
     "/api/videos/:id/sprite.webp": previewImageRoute("sprite"),
     "/api/videos/:id/poster.jpg": previewImageRoute("poster"),
 
-    "/api/videos/:id/piece-hashes": {
-      GET: (req: IdRequest) => {
-        const hashes = isSafeId(req.params.id) ? db.getPieceHashes(req.params.id) : null;
-        if (!hashes) return errorResponse(404, "Not found");
-        return binaryResponse(hashes, "application/octet-stream", {
-          "Cache-Control": IMMUTABLE_CACHE,
-        });
-      },
-    },
+    "/api/videos/:id/piece-hashes": { GET: getPieceHashes },
 
     "/api/videos/:id/owner-ping": { POST: pingOwner },
     "/api/videos/:id/report": { POST: reportVideo },

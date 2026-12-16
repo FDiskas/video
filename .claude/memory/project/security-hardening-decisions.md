@@ -7,7 +7,8 @@ updated: 2026-11-29
 ---
 
 ### Rule / Fact
-- Videos published before per-piece hashes (`piece_hashes IS NULL`, `hasPieceHashes: false`) keep working **without** integrity checks. New uploads must send hashes. Owner decision: the service is live, old videos stay.
+- Videos published before per-piece hashes (`piece_hashes IS NULL`, `hasPieceHashes: false`) keep working **without** integrity checks. New uploads must send hashes. Owner decision: the service is live, old videos stay. Their `/piece-hashes` answers 204 (404 = unknown video), so resuming their copies logs no console error.
+- The live site is behind Cloudflare (proxied). Cloudflare injects an inline `window.__CF$cv$params` script (JavaScript detections / Bot Fight Mode) and the `static.cloudflareinsights.com/beacon.min.js` beacon (Web Analytics/RUM). The CSP blocks both, so the console shows CSP errors. Fix is in the Cloudflare dashboard (turn the injection off), not in the CSP: `/privacy` says the site uses no analytics.
 - Production serves a client bundle built by the server (`src/server/client-bundle.ts`), not Bun's HTML import, because headers (CSP etc.) cannot be set on HTMLBundle routes. Dev (`NODE_ENV=development`) still uses the HTML import with HMR and no CSP.
 - Fonts are served by `/fonts.css` + `/fonts/:file` (`src/server/fonts.ts`) from `@fontsource/*`, loaded at runtime from `main.tsx`.
 - `/privacy` gets controller data from `OPERATOR_NAME` / `OPERATOR_EMAIL` via `/api/site-info`; never hard-code personal data in the repo.
